@@ -6,6 +6,7 @@ license: GPL-2.0-only
 authors:
   - family-names: Liu
     given-names: Qi Zhuang
+doi: 10.5281/zenodo.18972954
 repository-code: https://github.com/bangcle-has-no-security/SOP-Framework
 keywords:
   - AI agent governance

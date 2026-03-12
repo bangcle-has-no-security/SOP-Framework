@@ -24,6 +24,8 @@ Shajare Tayyiba 小学，造成至少168名儿童和14名教师死亡。
 
 > 来源：[CNN](https://edition.cnn.com/2026/03/06/middleeast/iran-minab-elementary-school-investigation-us-strike-intl) · [The Intercept](https://theintercept.com/2026/03/11/iran-school-missile-investigation/) · [ProPublica](https://www.propublica.org/article/trump-defense-department-iran-hegseth-civilian-casualties) · [NYT (2021)](https://www.nytimes.com/interactive/2021/12/18/us/airstrikes-pentagon-records-civilian-deaths.html)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.18972954.svg)](https://doi.org/10.5281/zenodo.18972954)
+
 # SOP框架：AI Agent 的确定性治理
 
 **从概率性合规到确定性执行。**
