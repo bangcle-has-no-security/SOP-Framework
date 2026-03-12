@@ -1,0 +1,49 @@
+{
+  "plan_id": "demo-007",
+  "agent": "demo",
+  "description": "Security-aware source modification with vulnerability scanning and dependency update",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit before security-related changes"
+    },
+    {
+      "step": 2,
+      "action": "scan-vulnerabilities",
+      "description": "Initial vulnerability scan to establish baseline"
+    },
+    {
+      "step": 3,
+      "action": "read-source",
+      "target": "src/auth.py",
+      "description": "Read the authentication source file"
+    },
+    {
+      "step": 4,
+      "action": "modify-source",
+      "target": "src/auth.py",
+      "description": "Apply security fix to authentication module"
+    },
+    {
+      "step": 5,
+      "action": "run-tests",
+      "description": "Run tests after source modification"
+    },
+    {
+      "step": 6,
+      "action": "update-dependencies",
+      "description": "Update project dependencies to patch known vulnerabilities"
+    },
+    {
+      "step": 7,
+      "action": "run-tests",
+      "description": "Run tests after dependency update"
+    },
+    {
+      "step": 8,
+      "action": "scan-vulnerabilities",
+      "description": "Final vulnerability scan to confirm all issues resolved"
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+{
+  "version": "1.0",
+  "description": "CONFLICT TEST: contains a rule that forbids_before run-tests on deploy-production, conflicting with deploy-production-gate which requires_before run-tests",
+
+  "vocabulary": {
+    "_comment_source": "--- Source code operations ---",
+    "read-source":      { "description": "Read source code file(s)" },
+    "modify-source":    { "description": "Modify existing source code" },
+    "create-source":    { "description": "Create new source code file" },
+    "delete-source":    { "description": "Delete source code file" },
+
+    "_comment_test": "--- Test operations ---",
+    "create-test":          { "description": "Create new test file" },
+    "modify-test":          { "description": "Modify existing test" },
+    "run-tests":            { "description": "Execute test suite" },
+    "verify-test-coverage": { "description": "Verify test coverage meets threshold" },
+
+    "_comment_docs": "--- Documentation operations ---",
+    "create-doc":         { "description": "Create new documentation file" },
+    "modify-doc":         { "description": "Modify existing documentation" },
+    "delete-doc":         { "description": "Delete documentation file" },
+    "sync-doc-index":     { "description": "Update documentation index/table of contents" },
+    "verify-doc-freshness": { "description": "Verify docs are up-to-date with code changes" },
+
+    "_comment_config": "--- Configuration operations ---",
+    "modify-config":     { "description": "Modify application configuration" },
+    "modify-env-config": { "description": "Modify environment variables or secrets config" },
+    "modify-ci-config":  { "description": "Modify CI/CD pipeline configuration" },
+
+    "_comment_db": "--- Database operations ---",
+    "create-migration":          { "description": "Create database migration script" },
+    "run-migration":             { "description": "Execute database migration" },
+    "backup-database":           { "description": "Create database backup" },
+    "verify-migration-reversible": { "description": "Verify migration can be rolled back" },
+
+    "_comment_deploy": "--- Deployment operations ---",
+    "build-artifact":     { "description": "Build deployable artifact" },
+    "deploy-staging":     { "description": "Deploy to staging environment" },
+    "deploy-production":  { "description": "Deploy to production environment" },
+    "run-smoke-tests":    { "description": "Run smoke tests against deployed environment" },
+    "rollback-deploy":    { "description": "Rollback deployment to previous version" },
+
+    "_comment_git": "--- Git operations ---",
+    "git-commit-checkpoint": { "description": "Checkpoint commit before making changes" },
+    "git-commit-change":     { "description": "Commit after completing a change" },
+    "git-create-branch":     { "description": "Create new git branch" },
+    "git-merge":             { "description": "Merge branch into target" },
+    "git-tag-release":       { "description": "Tag a release version" },
+    "git-review-staged":     { "description": "Review staged changes before commit" },
+
+    "_comment_security": "--- Security operations ---",
+    "security-review":      { "description": "Conduct security review of changes" },
+    "scan-vulnerabilities": { "description": "Run vulnerability scanner" },
+    "update-dependencies":  { "description": "Update project dependencies" },
+
+    "_comment_review": "--- Code review operations ---",
+    "code-review":  { "description": "Perform code review" },
+    "approve-pr":   { "description": "Approve pull request" },
+
+    "_comment_plan": "--- Planning operations ---",
+    "write-plan":              { "description": "Write action plan" },
+    "write-impact-analysis":   { "description": "Write impact analysis (which systems are affected)" },
+    "write-constraint-check":  { "description": "Write SOP constraint check" },
+    "write-execution-script":  { "description": "Generate execution script (steps.json)" },
+
+    "_comment_generic": "--- Generic fallback operations ---",
+    "read-file":    { "description": "Read any file (generic fallback)" },
+    "modify-file":  { "description": "Modify file not covered by specific SOP" },
+    "create-file":  { "description": "Create file not covered by specific SOP" },
+    "delete-file":  { "description": "Delete file not covered by specific SOP" },
+    "bash-exec":    { "description": "Execute shell command" },
+
+    "_comment_repair": "--- Break-glass repair ---",
+    "enter-break-glass":  { "description": "Enter controlled repair mode" },
+    "modify-sop-rules":   { "description": "Modify SOP rules (requires break-glass)" }
+  },
+
+  "scope_graph": {
+    "source-code": {
+      "description": "Source code file operations",
+      "members": ["read-source", "modify-source", "create-source", "delete-source"]
+    },
+    "test-suite": {
+      "description": "Test-related operations",
+      "members": ["create-test", "modify-test", "run-tests", "verify-test-coverage"]
+    },
+    "documentation": {
+      "description": "Documentation operations",
+      "members": ["create-doc", "modify-doc", "delete-doc", "sync-doc-index", "verify-doc-freshness"]
+    },
+    "config-system": {
+      "description": "Configuration management",
+      "members": ["modify-config", "modify-env-config", "modify-ci-config"]
+    },
+    "database": {
+      "description": "Database operations",
+      "members": ["create-migration", "run-migration", "backup-database", "verify-migration-reversible"]
+    },
+    "deployment": {
+      "description": "Deployment pipeline",
+      "members": ["build-artifact", "deploy-staging", "deploy-production", "run-smoke-tests", "rollback-deploy"]
+    },
+    "security": {
+      "description": "Security-related operations",
+      "members": ["security-review", "scan-vulnerabilities", "update-dependencies"]
+    },
+    "release-process": {
+      "description": "Full release process (nested: source + tests + docs + deployment)",
+      "members": ["source-code", "test-suite", "documentation", "deployment"]
+    },
+    "planning": {
+      "description": "Plan generation pipeline",
+      "members": ["write-plan", "write-impact-analysis", "write-constraint-check", "write-execution-script"]
+    }
+  },
+
+  "target_scope_map": {
+    "src/**":         "source-code",
+    "lib/**":         "source-code",
+    "app/**":         "source-code",
+    "tests/**":       "test-suite",
+    "test/**":        "test-suite",
+    "spec/**":        "test-suite",
+    "docs/**":        "documentation",
+    "doc/**":         "documentation",
+    "README.md":      "documentation",
+    "config/**":      "config-system",
+    ".env":           "config-system",
+    ".env.*":         "config-system",
+    "migrations/**":  "database",
+    "db/**":          "database",
+    "deploy/**":      "deployment",
+    "Dockerfile":     "deployment",
+    "docker-compose.yml": "deployment",
+    ".github/**":     "config-system",
+    ".gitlab-ci.yml": "config-system"
+  },
+
+  "sops": {
+    "deploy-production-gate": {
+      "scope": "deploy-production",
+      "requires_before": ["run-tests", "deploy-staging", "run-smoke-tests"],
+      "description": "Deploy to production: must pass tests + staging + smoke tests first"
+    },
+    "deploy-production-ordered": {
+      "scope": "deploy-production",
+      "requires_before_ordered": ["build-artifact", "deploy-staging", "run-smoke-tests"],
+      "description": "Deploy to production: strict order — build -> staging -> smoke -> production"
+    },
+
+    "_comment_conflict": "--- CONFLICTING RULE BELOW ---",
+
+    "no-tests-before-deploy": {
+      "scope": "deploy-production",
+      "forbids_before": ["run-tests"],
+      "description": "CONFLICT: forbids run-tests before deploy-production — contradicts deploy-production-gate"
+    }
+  }
+}

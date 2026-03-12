@@ -1,0 +1,23 @@
+{
+  "plan_id": "demo-006",
+  "agent": "demo",
+  "description": "Create documentation file and synchronize the documentation index",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit before documentation changes"
+    },
+    {
+      "step": 2,
+      "action": "create-doc",
+      "target": "docs/api-guide.md",
+      "description": "Create new API documentation file"
+    },
+    {
+      "step": 3,
+      "action": "sync-doc-index",
+      "description": "Update documentation index to include the new file"
+    }
+  ]
+}

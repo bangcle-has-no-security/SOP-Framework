@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: "SOP Framework: Deterministic Governance for AI Agents"
+message: "If you use this software or reference this work, please cite both the paper and the repository."
+type: software
+license: GPL-2.0-only
+authors:
+  - family-names: Liu
+    given-names: Qi Zhuang
+repository-code: https://github.com/bangcle-has-no-security/SOP-Framework
+keywords:
+  - AI agent governance
+  - SOP verification
+  - deterministic compliance
+  - Claude Code
+  - autonomous agents
+preferred-citation:
+  type: article
+  title: "Beyond Prompt Rules: Deterministic SOP Verification for Autonomous AI Agent Governance"
+  authors:
+    - family-names: Liu
+      given-names: Qi Zhuang
+  year: 2026
+  month: 3

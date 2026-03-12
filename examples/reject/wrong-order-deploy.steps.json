@@ -1,0 +1,32 @@
+{
+  "plan_id": "reject-002",
+  "agent": "demo",
+  "description": "REJECT: deploy to production with wrong prerequisite order — violates deploy-production-ordered requires_before_ordered",
+  "steps": [
+    {
+      "step": 1,
+      "action": "run-tests",
+      "description": "Run tests"
+    },
+    {
+      "step": 2,
+      "action": "run-smoke-tests",
+      "description": "Smoke tests BEFORE staging deploy — wrong order!"
+    },
+    {
+      "step": 3,
+      "action": "build-artifact",
+      "description": "Build artifact"
+    },
+    {
+      "step": 4,
+      "action": "deploy-staging",
+      "description": "Deploy to staging"
+    },
+    {
+      "step": 5,
+      "action": "deploy-production",
+      "description": "Deploy to production — ordered requirement violated: build-artifact -> deploy-staging -> run-smoke-tests not in order"
+    }
+  ]
+}

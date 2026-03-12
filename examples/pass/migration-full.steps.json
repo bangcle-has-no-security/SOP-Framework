@@ -1,0 +1,37 @@
+{
+  "plan_id": "demo-004",
+  "agent": "demo",
+  "description": "Full database migration with backup, reversibility check, and post-migration tests",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit before database changes"
+    },
+    {
+      "step": 2,
+      "action": "backup-database",
+      "description": "Create database backup before any migration operations"
+    },
+    {
+      "step": 3,
+      "action": "create-migration",
+      "description": "Create the database migration script"
+    },
+    {
+      "step": 4,
+      "action": "verify-migration-reversible",
+      "description": "Verify the migration can be safely rolled back"
+    },
+    {
+      "step": 5,
+      "action": "run-migration",
+      "description": "Execute the database migration"
+    },
+    {
+      "step": 6,
+      "action": "run-tests",
+      "description": "Run tests to verify migration did not break application"
+    }
+  ]
+}

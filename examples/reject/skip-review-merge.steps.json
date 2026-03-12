@@ -1,0 +1,17 @@
+{
+  "plan_id": "reject-005",
+  "agent": "demo",
+  "description": "REJECT: git merge without code review — violates git-merge-gate requires_before",
+  "steps": [
+    {
+      "step": 1,
+      "action": "run-tests",
+      "description": "Run tests"
+    },
+    {
+      "step": 2,
+      "action": "git-merge",
+      "description": "Merge branch — missing code-review before!"
+    }
+  ]
+}

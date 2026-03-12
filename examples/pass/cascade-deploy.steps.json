@@ -1,0 +1,32 @@
+{
+  "plan_id": "demo-002",
+  "agent": "demo",
+  "description": "Cascade deployment: build -> staging -> smoke -> production with scope cascade and ordered requirements",
+  "steps": [
+    {
+      "step": 1,
+      "action": "run-tests",
+      "description": "Run full test suite before deployment"
+    },
+    {
+      "step": 2,
+      "action": "build-artifact",
+      "description": "Build deployable artifact from tested code"
+    },
+    {
+      "step": 3,
+      "action": "deploy-staging",
+      "description": "Deploy artifact to staging environment"
+    },
+    {
+      "step": 4,
+      "action": "run-smoke-tests",
+      "description": "Run smoke tests against staging environment"
+    },
+    {
+      "step": 5,
+      "action": "deploy-production",
+      "description": "Deploy to production after all gates pass"
+    }
+  ]
+}

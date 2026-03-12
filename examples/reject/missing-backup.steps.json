@@ -1,0 +1,22 @@
+{
+  "plan_id": "reject-004",
+  "agent": "demo",
+  "description": "REJECT: database migration without backup — violates migration-create-gate and migration-run-gate requires_before",
+  "steps": [
+    {
+      "step": 1,
+      "action": "create-migration",
+      "description": "Create migration script — missing backup-database before!"
+    },
+    {
+      "step": 2,
+      "action": "run-migration",
+      "description": "Run migration — also missing backup-database before!"
+    },
+    {
+      "step": 3,
+      "action": "run-tests",
+      "description": "Run tests after migration"
+    }
+  ]
+}

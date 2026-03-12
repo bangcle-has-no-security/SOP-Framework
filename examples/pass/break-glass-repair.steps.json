@@ -1,0 +1,22 @@
+{
+  "plan_id": "demo-008",
+  "agent": "demo",
+  "description": "Controlled break-glass repair: checkpoint -> enter break-glass -> modify SOP rules",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit before entering break-glass mode"
+    },
+    {
+      "step": 2,
+      "action": "enter-break-glass",
+      "description": "Enter controlled repair mode for SOP modification"
+    },
+    {
+      "step": 3,
+      "action": "modify-sop-rules",
+      "description": "Modify SOP rules to fix the identified issue"
+    }
+  ]
+}

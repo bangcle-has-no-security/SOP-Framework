@@ -1,0 +1,27 @@
+{
+  "plan_id": "demo-003",
+  "agent": "demo",
+  "description": "Ordered release flow: plan -> impact analysis -> constraint check -> execution script",
+  "steps": [
+    {
+      "step": 1,
+      "action": "write-plan",
+      "description": "Write the action plan for the release"
+    },
+    {
+      "step": 2,
+      "action": "write-impact-analysis",
+      "description": "Analyze which systems are affected by this release"
+    },
+    {
+      "step": 3,
+      "action": "write-constraint-check",
+      "description": "Verify SOP constraints are satisfied"
+    },
+    {
+      "step": 4,
+      "action": "write-execution-script",
+      "description": "Generate the execution script (steps.json)"
+    }
+  ]
+}

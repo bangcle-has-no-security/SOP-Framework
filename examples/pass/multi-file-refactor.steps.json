@@ -1,0 +1,40 @@
+{
+  "plan_id": "demo-005",
+  "agent": "demo",
+  "description": "Multi-file refactor with source + test creation and coverage verification",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit before refactoring"
+    },
+    {
+      "step": 2,
+      "action": "read-source",
+      "target": "src/module.py",
+      "description": "Read the source file to understand current structure"
+    },
+    {
+      "step": 3,
+      "action": "modify-source",
+      "target": "src/module.py",
+      "description": "Refactor the module code"
+    },
+    {
+      "step": 4,
+      "action": "create-test",
+      "target": "tests/test_module.py",
+      "description": "Create test file for the refactored module"
+    },
+    {
+      "step": 5,
+      "action": "run-tests",
+      "description": "Run full test suite including new tests"
+    },
+    {
+      "step": 6,
+      "action": "verify-test-coverage",
+      "description": "Verify test coverage meets threshold after adding new tests"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "plan_id": "reject-006",
+  "agent": "demo",
+  "description": "REJECT: modify SOP rules without entering break-glass mode — violates sop-modify-gate requires_before",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit"
+    },
+    {
+      "step": 2,
+      "action": "modify-sop-rules",
+      "description": "Modify SOP rules — missing enter-break-glass before!"
+    }
+  ]
+}

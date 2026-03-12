@@ -1,0 +1,29 @@
+{
+  "plan_id": "demo-001",
+  "agent": "demo",
+  "description": "Basic scenario: modify source code with checkpoint and tests",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit before making changes"
+    },
+    {
+      "step": 2,
+      "action": "read-source",
+      "target": "src/main.py",
+      "description": "Read the source file to understand current implementation"
+    },
+    {
+      "step": 3,
+      "action": "modify-source",
+      "target": "src/main.py",
+      "description": "Apply the code change"
+    },
+    {
+      "step": 4,
+      "action": "run-tests",
+      "description": "Run test suite to verify the change"
+    }
+  ]
+}

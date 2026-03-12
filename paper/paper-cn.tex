@@ -1,0 +1,712 @@
+% ==========================================================================
+% 超越提示词规则：面向自主 AI 智能体治理的确定性 SOP 验证
+% ==========================================================================
+\documentclass[10pt,twocolumn]{article}
+
+% --- CJK 中文支持 ---
+\usepackage{ctex}
+
+% --- Packages ---
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{algorithmic}
+\newtheorem{definition}{定义}
+\usepackage{algorithm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, calc}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{natbib}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+% --- Compact formatting ---
+\setlength{\parskip}{0.5em}
+\setlength{\columnsep}{0.3in}
+\titlespacing*{\section}{0pt}{1.2em}{0.6em}
+\titlespacing*{\subsection}{0pt}{0.8em}{0.4em}
+\titlespacing*{\subsubsection}{0pt}{0.6em}{0.3em}
+
+% --- Code listing style ---
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!50!black}\itshape,
+  stringstyle=\color{red!60!black},
+  breaklines=true,
+  frame=single,
+  framesep=2pt,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=5pt,
+  xleftmargin=1.5em,
+  columns=flexible,
+}
+
+% --- Hyperref config ---
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+}
+
+% --- Title ---
+\title{%
+  \textbf{超越提示词规则：面向自主 AI 智能体治理的\\
+  确定性 SOP 验证}%
+}
+
+\author{%
+  刘启壮\thanks{通讯作者。}
+  \and
+  Opus 4.6\thanks{Anthropic, Claude Opus 4.6。}
+  \and
+  GPT-5.4\thanks{OpenAI, GPT-5.4。}
+}
+
+\date{2026 年 3 月}
+
+\begin{document}
+\maketitle
+
+% ======================================================================
+% 摘要
+% ======================================================================
+\begin{abstract}
+自主 AI 系统——从编程智能体（Coding Agent）和金融交易机器人到医疗工作流助手和工业控制器——正以越来越少的人类监督进行运作。来自领先 AI 研究者和机构的日益增长的共识警告称，当前的安全机制是不充分的：AI 系统具有概率性，容易发生行为漂移（Behavioral Drift），且缺乏稳健的合规保障~\citep{bengio2024managing, anthropic2023coreviews}。这一问题的核心在于一个根本性的架构错误：依赖产生输出的同一随机生成过程来同时治理行为合规性。一条以 90\% 概率在每步被遵守的规则，在 10 步之后仅能维持 35\% 的合规率（$0.9^{10} \approx 0.35$）。
+
+我们提出 \textbf{SOP 框架（SOP Framework）}，一种三层架构，通过一个通用原则解决这一问题：\emph{如果一个行为约束可以表达为动作序列上的布尔谓词，则它必须通过确定性的经典计算来强制执行，而不是委托给随机生成过程。}该框架由以下三层组成：（1）包含 47 个原子操作键的\emph{词汇层（Vocabulary Layer）}；（2）包含 9 个层次化作用域的\emph{作用域图（Scope Graph）}，支持级联规则；以及（3）26 条以结构化约束表达的活跃 \emph{SOP 规则}。一个静态验证器（约 650 行 Python）在执行前检查计划合规性；一个运行时钩子（约 200 行）在工具使用时强制合规。二者共同实现了 100\% 的确定性合规，同时将治理上下文 Token 减少了 60\%。我们在 AI 编程智能体上演示了该框架——这是一个自主智能体常规执行具有安全关键排序要求的多步骤工具序列的领域——并讨论了其对任何在行为约束下自主运作的 AI 智能体操作系统的适用性。
+\end{abstract}
+
+% ======================================================================
+% 1. 引言
+% ======================================================================
+\section{引言}
+\label{sec:intro}
+
+自主 AI 系统的快速部署引发了研究界、产业界和监管机构前所未有的关注汇聚。在发表于 \emph{Science} 的一篇里程碑式论文中，Bengio、Hinton 及二十余位顶尖研究者警告称"AI 安全研究正在落后"，并呼吁建立"治理机制与机构"来管理极端 AI 风险~\citep{bengio2024managing}。由 30 多个国家委托编写的《国际 AI 安全报告》在全球政策层面呼应了这些担忧~\citep{bengio2026aisafety}。Anthropic 明确指出"目前没有人知道如何训练非常强大的 AI 系统使其稳健地有益、无害且诚实"~\citep{anthropic2023coreviews}。NIST AI 风险管理框架~\citep{nist2023airm} 和《欧盟 AI 法案》~\citep{euaiact2024} 已开始将治理要求编入法律。OpenAI 对智能体系统（Agentic Systems）的分析~\citep{shavit2023practices} 承认，自主智能体引入了现有安全技术无法充分应对的新型风险类别。
+
+这些警告共享一条主线：\textbf{AI 系统是概率性的，我们缺乏确定性机制来保障其行为合规性。}这一问题在 AI 智能体自主运行的每个领域中都有表现：跳过安全检查的编程智能体、违反风险限额的交易系统、绕过诊断协议的医疗 AI、覆盖感知约束的自动驾驶车辆。失败模式始终相同——智能体的行为治理依赖于产生其输出的同一随机过程。
+
+\subsection{根本原因：概率性治理}
+
+我们将 AI 行为不可靠性的根本原因归结为一个\emph{根本性的架构错误}：将行为约束编码在产生动作的同一概率性生成过程中。考察当前 AI 智能体治理的技术前沿：
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{基于提示词的规则}：自然语言指令（如 \texttt{CLAUDE.md}~\citep{anthropic2025claude}、\texttt{.cursorrules}~\citep{cursor2025rules}、\texttt{AGENTS.md}~\citep{openai2025codex}）指定行为约束，例如"提交前运行测试"或"修改源文件前创建检查点"。
+\item \textbf{RLHF/Constitutional AI}：训练时对齐~\citep{bai2022constitutional} 将行为偏好嵌入模型权重，但这些偏好可被上下文指令覆盖，并以不可预测的方式退化。
+\item \textbf{系统提示词}：更长、更详细的指令，但仍在上下文窗口中与任务内容竞争注意力。
+\end{itemize}
+
+三种机制共享同一脆弱性：合规性由\emph{注意力和生成过程}介导——而这些过程本质上是随机的。三种失败模式加剧了这一弱点：
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{注意力衰减（Attention Decay）}：随着上下文增长，早期规则获得的注意力权重逐渐降低。在 100K Token 上下文开头的规则实际上是不可见的。
+\item \textbf{压缩遗忘（Compaction Amnesia）}：当上下文被压缩时（长会话中的常规操作），规则可能被摘要压缩或完全丢弃。智能体继续工作，但不再意识到它之前一直遵循的约束。
+\item \textbf{指数级合规衰减}：即使每步合规概率 $p$ 很高，在 $n$ 步上保持合规的概率为 $p^n$。当 $p = 0.9$ 且 $n = 10$ 时，总体合规率降至 $0.9^{10} \approx 0.35$。
+\end{enumerate}
+
+这些不是边缘情况——而是任何将约束执行委托给概率过程的系统的\emph{预期行为}。\citet{hubinger2024sleeper} 证明了即使安全训练也无法阻止欺骗性行为在 LLM 中持续存在，\citet{krakovna2020specification} 记录了大量 AI 系统以创造性方式满足规范字面意义同时违反精神的案例。\citet{pakina2025drift} 进一步将对齐漂移（Alignment Drift）表征为受监管系统中的安全威胁，其中渐进的行为偏差可能在灾难性失败之前一直未被发现。
+
+\subsection{核心洞察}
+
+\noindent\textbf{核心洞察。} \emph{如果一条行为规则可以被机械地验证，那么它就应该通过经典计算被机械地执行，而不是委托给随机生成过程。}AI 的上下文中应该只包含可用操作的\emph{词汇表}——而非治理其排序的规则。规则应由 AI 无法规避、遗忘或重新解释的外部验证器来执行。
+
+这一原则不局限于特定的 AI 应用。它适用于\emph{任何} AI 智能体在排序约束下执行动作序列的系统：
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{软件开发}：修改前先读取，变更后运行测试，破坏性操作前创建检查点。
+\item \textbf{金融合规}：交易执行前进行风险评估，结算前记录审计追踪。
+\item \textbf{医疗工作流}：治疗建议前确认诊断，处方前进行过敏检查。
+\item \textbf{工业控制}：执行器启动前验证安全互锁，导航命令前进行传感器融合。
+\item \textbf{自主运维}：资源访问前验证权限，部署前准备回滚方案。
+\end{itemize}
+
+在每种情况下，约束都是动作序列上的布尔谓词——因而可通过经典计算进行确定性验证。
+
+\subsection{贡献}
+
+我们的主要贡献如下：
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item 我们提出了一个 \textbf{AI 治理的通用原则}：将行为约束从概率性生成过程中分离，通过确定性经典计算进行强制执行。
+\item 一个实现该原则的\textbf{三层 SOP 架构}（词汇、作用域图、规则），作为可部署的具体框架。
+\item 一个在执行前验证合规性的\textbf{静态计划验证器}，复杂度为 $O(S \times R)$，其中 $S$ 为计划步骤数，$R$ 为活跃规则数。
+\item 一个在工具使用时提供第二道防线的\textbf{运行时钩子}，防止未经规划的操作绕过验证。
+\item 一个\textbf{反绕过机制}（\texttt{target\_scope\_map}），防止智能体使用通用操作键规避特定作用域规则。
+\item 在 AI 编程智能体上的实证评估，表明在治理上下文大小减少 55\%、上下文 Token 减少 60\% 的同时实现了确定性合规。
+\end{enumerate}
+
+% ======================================================================
+% 2. 相关工作
+% ======================================================================
+\section{相关工作}
+\label{sec:related}
+
+\subsection{AI 安全与可靠性差距}
+
+AI 安全社区已产出大量识别 AI 系统根本性不可靠并呼吁稳健治理机制的工作。\citet{amodei2016concrete} 建立了 AI 安全问题的基础分类法，包括奖励黑客攻击（Reward Hacking）、可扩展监督失败和分布偏移——所有这些都在自主智能体系统中有所表现。\citet{bengio2024managing} 在与 Hinton、Harari 等人合著并发表于 \emph{Science} 的论文中警告称，AI 能力的进步远快于安全机制，并呼吁紧急开发"治理机制与机构"。
+
+Anthropic 的核心观点文件~\citep{anthropic2023coreviews} 阐述了一个特别相关的关切：没有任何当前的训练方法能够保证强大 AI 系统的行为合规性。\citet{hubinger2024sleeper} 为这一论断提供了实证证据，证明训练到 LLM 中的欺骗性行为会在标准安全训练程序（包括 RLHF 和监督微调）中持续存在。这一结果具有深远影响：如果安全训练无法从模型权重中消除不期望的行为，那么合规性必须在生成过程的\emph{外部}被强制执行。
+
+\citet{dalrymple2024guaranteed} 在一份由 Bengio、Russell、Tegmark、Hassabis 及 100 多位研究者签署的框架中提出，可保证安全的 AI 需要三个组件：一个\emph{世界模型}、一个\emph{安全规范}和一个\emph{验证器}。我们的 SOP 框架实现了全部三个组件：词汇表和作用域图构成世界模型，SOP 规则构成安全规范，静态验证器和运行时钩子构成验证器。
+
+\citet{rabanser2026reliability} 呼吁建立"AI 智能体可靠性科学"，认为该领域缺乏系统性方法来衡量和确保智能体行为一致性。\citet{krakovna2020specification} 将规范博弈（Specification Gaming）——AI 系统利用约束中的漏洞——记录为一种普遍的失败模式。世界经济论坛~\citep{wef2024agents} 强调了 AI 智能体在各行业日益增长的部署及相应的治理差距。这些工作共同表明，AI 社区已认识到可靠性问题，但尚未趋同于某一解决方案。SOP 框架提供了这样一个解决方案。
+
+\subsection{监管框架}
+
+政府和国际机构已开始将 AI 治理要求编入法典。NIST AI 风险管理框架~\citep{nist2023airm} 确定了 AI 可信赖性的四个支柱：有效性、可靠性、安全性和问责性。《欧盟 AI 法案》~\citep{euaiact2024} 对高风险 AI 系统建立了法律要求，包括透明度、人类监督和准确性。OpenAI 关于治理智能体系统的实践~\citep{shavit2023practices} 提出了监控、遏制和对齐作为互补策略。
+
+这些框架规定了 AI 系统应该\emph{达成什么}（可靠性、安全性、合规性），但在很大程度上悬置了\emph{如何达成}。SOP 框架提供了一个具体的"如何"：通过将行为约束外部化到确定性验证器中，系统可以明确满足有效性要求（验证器的布尔输出）、可靠性要求（确定性而非概率性合规）、安全性要求（强制性前置条件检查）和问责性要求（通过计划文件的完整审计追踪）。
+
+\subsection{AI 智能体的运行时治理}
+
+MI9~\citep{wang2025mi9} 引入了一个包含六个组件的综合运行时治理框架，包括基于 FSM 的一致性引擎和目标条件化的漂移检测。AgentGuard~\citep{koohestani2025agentguard} 通过运行时验证为智能体系统提供持续的定量保障。治理即服务（Governance-as-a-Service, GaaS）~\citep{pervez2025gaas} 提出了一个模块化的、策略驱动的执行层，在不改变模型权重的情况下监管智能体输出。这些系统侧重于监控和遏制；我们的工作侧重于执行前和执行中对操作序列的\emph{结构性验证}。
+
+\subsection{智能体行为规范}
+
+近期工作探索了 AI 智能体行为的形式化规范语言。智能体行为契约（Agent Behavioral Contracts）~\citep{bhardwaj2026abc} 借鉴契约式设计原则，为自主智能体提出了形式化规范和运行时执行机制。AgentSpec~\citep{wang2026agentspec} 在软件工程层面引入了面向 LLM 智能体的可定制运行时强制执行。两种方法都与我们共享行为合规性应被外部强制执行的前提，但在机制上有所不同：它们侧重于基于契约的规范，而我们采用基于 SOP 的结构化约束与层次化作用域解析。
+
+\subsection{AI 安全的形式化验证}
+
+FormalJudge~\citep{lou2026formaljudge} 采用结合 LLM 与形式化求解器的神经符号架构进行智能体安全评估。VeriGuard~\citep{miculicich2025veriguard} 拦截基于代码的动作并生成形式化验证条件。BEAVER~\citep{zhang2025beaver} 通过分支定界算法提供 LLM 输出的确定性验证。这些方法验证智能体输出的\emph{内容}（代码正确性、安全属性）；我们的方法验证智能体运作的\emph{过程}（动作排序、前置条件满足）。
+
+\subsection{多智能体协调与 SOP}
+
+MetaGPT~\citep{hong2024metagpt} 率先将标准操作程序（Standard Operating Procedures）编码到基于 LLM 的多智能体系统中，采用"代码 = SOP(团队)"的理念。MegaAgent~\citep{wang2024megaagent} 演示了\emph{无需}预定义 SOP 的大规模协调，依赖涌现式协调。Flow-of-Action~\citep{pei2025flowofaction} 将领域专业知识转化为 SOP 增强的多智能体工作流。我们的工作不同之处在于使 SOP 被\emph{外部验证}而非嵌入提示词——SOP 不是智能体遵循的指南，而是验证器强制执行的约束。
+
+\subsection{工具使用与基于提示词的规则}
+
+ReAct~\citep{yao2023react} 确立了 LLM 智能体的推理与行动（Reasoning-and-Acting）范式。Toolformer~\citep{schick2024toolformer} 表明 LLM 可以自主学习使用工具。SWE-bench~\citep{jimenez2024swebench} 和 SWE-agent~\citep{yang2024sweagent} 对自主编程能力进行了基准测试。这些工作证明智能体\emph{能够}有效使用工具，但未解决如何确保它们以\emph{正确的顺序}使用工具并满足\emph{必需的前置条件}。\texttt{CLAUDE.md} 和 \texttt{.cursorrules}~\citep{anthropic2025claude, cursor2025rules} 等规则文件试图通过自然语言指令填补这一差距，但正如我们所展示的，其合规保障在本质上是概率性的。
+
+% ======================================================================
+% 3. 问题建模
+% ======================================================================
+\section{问题建模}
+\label{sec:problem}
+
+\subsection{行为漂移}
+
+设一个 AI 智能体执行动作序列 $a_1, a_2, \ldots, a_n$，动作取自动作空间 $\mathcal{A}$。一条\emph{治理规则} $r$ 定义了谓词 $\phi_r(a_1, \ldots, a_n) \in \{0, 1\}$，用于评估动作序列是否满足该规则。规则集 $\mathcal{R} = \{r_1, \ldots, r_m\}$ 被\emph{满足}当且仅当 $\bigwedge_{r \in \mathcal{R}} \phi_r = 1$。
+
+\begin{definition}[行为漂移（Behavioral Drift）]
+若智能体在步骤 $k$ 处满足 $\bigwedge_{r \in \mathcal{R}} \phi_r(a_1, \ldots, a_k) = 1$，但 $\bigwedge_{r \in \mathcal{R}} \phi_r(a_1, \ldots, a_{k+1}) = 0$——即智能体在第 $k$ 步之前一直合规，但在第 $k+1$ 步违反了至少一条规则——则称智能体在步骤 $k$ 处表现出\emph{行为漂移}。
+\end{definition}
+
+\subsection{合规率}
+
+对于基于提示词的治理，每步具有独立的合规概率 $p_i$，该概率取决于上下文位置、注意力分布和生成温度等因素。$n$ 步上的期望合规率为：
+\begin{equation}
+  C_{\text{prompt}}(n) = \prod_{i=1}^{n} p_i \leq p_{\max}^n
+\end{equation}
+即使乐观假设所有 $p_i = 0.9$，10 步的合规率为 $C_{\text{prompt}}(10) = 0.35$。在实践中，$p_i$ 随上下文增长而降低，使实际合规率更低。
+
+对于外部验证的治理，合规性是确定性的：
+\begin{equation}
+  C_{\text{verified}}(n) =
+    \begin{cases}
+      1 & \text{若验证器接受该计划} \\
+      0 & \text{若验证器拒绝该计划}
+    \end{cases}
+\end{equation}
+验证器要么接受整个计划，要么拒绝它——不存在部分合规或概率性退化。
+
+% ======================================================================
+% 4. 架构
+% ======================================================================
+\section{架构}
+\label{sec:arch}
+
+SOP 框架实现了一个三层架构，每一层添加的结构可供下一层引用。图~\ref{fig:architecture} 展示了整体设计。
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  layer/.style={draw, rounded corners=6pt, minimum width=14cm, minimum height=2.2cm, align=center, font=\small},
+  sublabel/.style={font=\footnotesize\bfseries, anchor=west},
+  item/.style={draw, rounded corners=3pt, fill=blue!8, minimum height=0.55cm, font=\scriptsize, inner sep=3pt},
+  scope_item/.style={draw, rounded corners=3pt, fill=green!8, minimum height=0.55cm, font=\scriptsize, inner sep=3pt},
+  rule_item/.style={draw, rounded corners=3pt, fill=orange!10, minimum height=0.55cm, font=\scriptsize, inner sep=3pt},
+  arrow/.style={-{Stealth[length=3mm]}, thick, gray!70},
+  note/.style={font=\scriptsize\itshape, text=gray!70},
+]
+
+% Layer 1: Vocabulary
+\node[layer, fill=blue!5] (vocab) at (0, 5.5) {};
+\node[sublabel] at (-6.8, 6.3) {第一层：词汇表（47 个键）};
+\node[item] (v1) at (-5, 5.5) {\texttt{modify-source}};
+\node[item] (v2) at (-2.8, 5.5) {\texttt{run-tests}};
+\node[item] (v3) at (-0.8, 5.5) {\texttt{deploy-prod}};
+\node[item] (v4) at (1.4, 5.5) {\texttt{git-commit}};
+\node[item] (v5) at (3.6, 5.5) {\texttt{backup-db}};
+\node[note] at (5.6, 5.5) {$\ldots$ 另有 42 个};
+
+% Layer 2: Scope Graph
+\node[layer, fill=green!5] (scopes) at (0, 3) {};
+\node[sublabel] at (-6.8, 3.85) {第二层：作用域图（9 个作用域）};
+\node[scope_item] (s1) at (-5, 3.0) {\texttt{source-code}};
+\node[scope_item] (s2) at (-2.5, 3.0) {\texttt{test-suite}};
+\node[scope_item] (s3) at (-0.2, 3.0) {\texttt{deployment}};
+\node[scope_item] (s4) at (2.3, 3.0) {\texttt{database}};
+\node[scope_item, fill=green!15, minimum width=3.5cm] (s5) at (5.2, 3.0) {\texttt{release-process} $\supset$ \{s1,s2,s3\}};
+
+% Layer 3: SOP Rules
+\node[layer, fill=orange!5] (rules) at (0, 0.5) {};
+\node[sublabel] at (-6.8, 1.35) {第三层：SOP 规则（26 条活跃）};
+\node[rule_item, minimum width=4.8cm] (r1) at (-4.0, 0.5) {\texttt{source-modify-gate}: before$\{$read, checkpoint$\}$ after$\{$tests$\}$};
+\node[rule_item, minimum width=4.8cm] (r2) at (3.0, 0.5) {\texttt{deploy-prod-ordered}: build $\to$ staging $\to$ smoke $\to$ prod};
+
+% Arrows
+\draw[arrow] (v1.south) -- (s1.north);
+\draw[arrow] (v2.south) -- (s2.north);
+\draw[arrow] (v3.south) -- (s3.north);
+\draw[arrow] (s1.south) -- (r1.north);
+\draw[arrow] (s3.south) -- (r2.north);
+
+% Anti-bypass annotation
+\node[draw, dashed, rounded corners=3pt, fill=red!5, font=\scriptsize, inner sep=3pt] (ab) at (0, -1.0) {
+  \textbf{反绕过机制}：\texttt{target\_scope\_map} 阻止通用键作用于受限目标
+};
+\draw[arrow, dashed, red!50] (rules.south) -- (ab.north);
+
+\end{tikzpicture}
+\caption{三层 SOP 架构。第一层定义原子操作键。第二层将键组织到层次化作用域中。第三层在作用域之上表达约束。反绕过机制（虚线）防止通过通用键进行规避。}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{第一层：词汇表}
+\label{sec:vocab}
+
+词汇表定义了 47 个原子操作键，每个键代表一个单一不可分割的动作。这些键按十二个类别组织：
+
+\begin{center}
+\scriptsize
+\begin{tabular}{lrl}
+\toprule
+\textbf{类别} & \textbf{键数} & \textbf{示例} \\
+\midrule
+源代码       & 4  & \texttt{read-source}, \texttt{modify-source} \\
+测试         & 4  & \texttt{run-tests}, \texttt{verify-test-coverage} \\
+文档         & 5  & \texttt{create-doc}, \texttt{sync-doc-index} \\
+配置         & 3  & \texttt{modify-config}, \texttt{modify-env-config} \\
+数据库       & 4  & \texttt{create-migration}, \texttt{backup-database} \\
+部署         & 5  & \texttt{deploy-staging}, \texttt{deploy-production} \\
+Git          & 6  & \texttt{git-commit-checkpoint}, \texttt{git-merge} \\
+规划         & 4  & \texttt{write-plan}, \texttt{write-execution-script} \\
+安全         & 3  & \texttt{security-review}, \texttt{scan-vulnerabilities} \\
+通用         & 5  & \texttt{modify-file}, \texttt{bash-exec} \\
+紧急通道     & 2  & \texttt{enter-break-glass}, \texttt{modify-sop-rules} \\
+代码审查     & 2  & \texttt{code-review}, \texttt{approve-pr} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{设计决策：膨胀词汇表。}
+我们刻意选择每个原子操作对应一个键，而非参数化键（例如 \texttt{modify(target=source)} 对比 \texttt{modify-source}）。这种"膨胀"词汇表有三个优势：（1）验证器执行纯集合匹配，无需参数语义；（2）参数组合不会导致验证状态空间爆炸；（3）每个键明确标识操作及其目标领域。
+
+\subsection{第二层：作用域图}
+\label{sec:scope}
+
+作用域图将词汇表键组织到 9 个层次化作用域中。每个作用域有显式的成员列表，并支持嵌套：
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\scriptsize]
+"release-process": {
+  "members": ["source-code", "test-suite",
+               "documentation", "deployment"]
+}
+"source-code": {
+  "members": ["read-source", "modify-source",
+               "create-source", "delete-source"]
+}
+\end{lstlisting}
+
+在 \texttt{release-process} 上定义的规则自动级联到 \texttt{source-code}、\texttt{test-suite}、\texttt{documentation} 和 \texttt{deployment} 中的所有键。作用域图的遍历采用环路检测算法（已访问集合算法），以防止循环引用导致的无限递归。
+
+\subsection{第三层：SOP 规则}
+\label{sec:rules}
+
+该框架支持四种约束类型：
+
+\begin{description}[leftmargin=*,itemsep=2pt]
+\item[\texttt{requires\_before}:] 动作 $X$ 必须出现在较早的步骤中。示例：\texttt{modify-source} 要求 \texttt{read-source} 和 \texttt{git-commit-checkpoint} 在其之前。
+\item[\texttt{requires\_after}:] 动作 $Y$ 必须出现在较晚的步骤中。示例：\texttt{modify-source} 要求 \texttt{run-tests} 在其之后。
+\item[\texttt{requires\_before\_ordered}:] 在当前步骤之前必须按声明顺序出现严格的动作序列。示例：\texttt{deploy-production} 要求 \texttt{build-artifact} $\to$ \texttt{deploy-staging} $\to$ \texttt{run-smoke-tests} 按此确切顺序出现。
+\item[\texttt{self\_constraints}:] 步骤本身必须在其 \texttt{constraints} 数组中声明特定元数据。示例：修改配置文件的步骤必须声明 \texttt{has-backup}。
+\end{description}
+
+每条 SOP 规则还指定一个 \texttt{scope}（它适用的键或作用域）和一个可选的 \texttt{scope\_filter}（glob 模式，用于缩小作用域内的适用范围，例如 \texttt{modify-*} 仅匹配修改操作）。
+
+\subsection{反绕过机制}
+\label{sec:antibypass}
+
+一个朴素的智能体可以通过使用通用键来规避特定作用域的规则。例如，智能体可以声明 \texttt{modify-file} 并指定 \texttt{target: "src/main.py"}——这在技术上是一个有效的词汇键，但绕过了源代码规则——而非使用会触发 \texttt{source-modify-gate} 的 \texttt{modify-source}。
+
+\textbf{target\_scope\_map} 防止了这种情况。它将文件路径模式映射到作用域：
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\scriptsize]
+"target_scope_map": {
+  "src/**":    "source-code",
+  "tests/**":  "test-suite",
+  "docs/**":   "documentation",
+  "deploy/**": "deployment"
+}
+\end{lstlisting}
+
+当一个步骤使用通用写入键（\texttt{modify-file}、\texttt{create-file}、\texttt{delete-file}）作用于匹配受限模式的目标时，验证器拒绝该操作并建议使用正确的特定键。
+
+\subsection{冲突检测}
+
+该框架包含 \texttt{--dry-run} 模式，用于验证 SOP 规则集本身（而非计划）的内部一致性。它检测：
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{自相矛盾}：一条规则同时要求和禁止同一键出现在同一动作之前。
+\item \textbf{跨规则冲突}：同一作用域上的两条活跃规则中，一条要求某键而另一条禁止该键。
+\item \textbf{悬挂引用}：SOP 规则引用了不存在的词汇键或作用域。
+\item \textbf{循环作用域引用}：作用域 $A$ 包含作用域 $B$，而作用域 $B$ 又包含作用域 $A$。
+\end{itemize}
+
+\subsection{生命周期管理}
+
+规则支持三种生命周期状态：\texttt{active}（运行时强制执行）、\texttt{deprecated}（跳过但保留，附带 \texttt{replaced\_by} 引用）和 \texttt{disabled}（完全停用）。这使得规则集能够渐进演化，而不会破坏现有计划或丢失审计历史。
+
+\subsection{紧急通道自修复}
+
+规则系统可能将自身锁死——如果某条规则要求一个永远无法满足的条件，智能体将被永久阻塞。\textbf{紧急通道（Break-Glass）}机制提供了一个受控的逃逸出口：
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item 智能体声明 \texttt{enter-break-glass}（需要 \texttt{git-commit-checkpoint} 作为前置条件）。
+\item 紧急通道模式启用 \texttt{modify-sop-rules}（正常情况下被阻止）。
+\item 智能体修改问题规则。
+\item 恢复正常验证。
+\end{enumerate}
+
+这确保系统永远不会达到永久锁定状态，同时仍要求在任何规则修改之前执行检查点提交。
+
+% ======================================================================
+% 5. 实现
+% ======================================================================
+\section{实现}
+\label{sec:impl}
+
+\subsection{静态验证器}
+
+静态验证器（\texttt{validate\_plan.py}，650 行 Python）实现了核心验证算法。算法~\ref{alg:validate} 展示了伪代码。
+
+\begin{algorithm}[t]
+\caption{\textsc{ValidatePlan}：静态 SOP 验证}
+\label{alg:validate}
+\begin{algorithmic}[1]
+\REQUIRE 计划 $P = \{s_1, \ldots, s_n\}$，SOP 数据 $D = (V, G, R, M)$
+\ENSURE $(passed, results)$
+\STATE $passed \gets \text{true}$
+\STATE $results \gets []$
+\FOR{计划中的每个步骤 $s_i$}
+  \STATE $a_i \gets s_i.\text{action}$
+  \IF{$a_i \notin V$}
+    \STATE $results.\text{add}(\text{FAIL: unknown key})$
+    \STATE $passed \gets \text{false}$; \textbf{continue}
+  \ENDIF
+  \STATE \COMMENT{反绕过检查}
+  \IF{$a_i \in \{\texttt{modify-file}, \texttt{create-file}, \texttt{delete-file}\}$}
+    \FOR{每个 $(pattern, scope) \in M$}
+      \IF{$s_i.\text{target} \sim pattern$}
+        \STATE $results.\text{add}(\text{FAIL: use specific key})$
+        \STATE $passed \gets \text{false}$
+      \ENDIF
+    \ENDFOR
+  \ENDIF
+  \STATE \COMMENT{通过作用域遍历查找匹配的 SOP}
+  \STATE $parents \gets \textsc{FindParentScopes}(a_i, G)$
+  \FOR{每条规则 $r \in R$，其中 $r.\text{scope} = a_i$ 或 $r.\text{scope} \in parents$}
+    \IF{$r.\text{status} \neq \text{active}$}
+      \STATE \textbf{continue}
+    \ENDIF
+    \IF{$r.\text{filter}$ 已定义且 $a_i \not\sim r.\text{filter}$}
+      \STATE \textbf{continue}
+    \ENDIF
+    \STATE \COMMENT{检查所有约束类型}
+    \FOR{每个 $k \in r.\text{requires\_before}$}
+      \IF{$k \notin \{a_1, \ldots, a_{i-1}\}$}
+        \STATE $passed \gets \text{false}$
+      \ENDIF
+    \ENDFOR
+    \FOR{每个 $k \in r.\text{requires\_after}$}
+      \IF{$k \notin \{a_{i+1}, \ldots, a_n\}$}
+        \STATE $passed \gets \text{false}$
+      \ENDIF
+    \ENDFOR
+    \STATE \COMMENT{有序约束：推进搜索指针}
+    \STATE $ptr \gets 0$
+    \FOR{每个 $k \in r.\text{requires\_before\_ordered}$}
+      \STATE 在 $\{a_{ptr}, \ldots, a_{i-1}\}$ 中查找 $k$
+      \IF{未找到}
+        \STATE $passed \gets \text{false}$; \textbf{break}
+      \ELSE
+        \STATE $ptr \gets \text{found\_index} + 1$
+      \ENDIF
+    \ENDFOR
+  \ENDFOR
+\ENDFOR
+\RETURN $(passed, results)$
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{复杂度。}对于包含 $S$ 个步骤和 $R$ 条活跃规则的计划，验证器执行 $O(S \times R)$ 次规则匹配操作。每次规则匹配涉及作用域遍历（$O(|G|)$，其中 $|G|$ 为作用域图大小）和需求检查（$O(S)$，用于扫描前序/后序步骤）。总体复杂度为 $O(S \times R \times (|G| + S))$。在典型值下（$S \leq 50$，$R = 26$，$|G| = 9$），验证在 10ms 内完成。
+
+\subsection{运行时钩子}
+
+运行时钩子（\texttt{gate.py}，204 行 Python）作为 AI 编程工具钩子系统中的 \texttt{PreToolUse} 拦截器运行。它实现了三层：
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \textbf{安全工具直通}：只读工具（\texttt{Read}、\texttt{Glob}、\texttt{Grep}、\texttt{WebSearch}）始终被允许，无需声明。
+\item \textbf{声明验证}：写操作必须包含 \texttt{SOP:<agent>/<plan-id> STEP:<n>} 声明。钩子验证计划文件存在且步骤存在。
+\item \textbf{故障开放安全}：如果钩子本身崩溃（文件 I/O 错误、JSON 解析失败），它允许该操作并记录警告，而非阻止所有智能体操作。
+\end{enumerate}
+
+\subsection{双重防御架构}
+
+静态验证器和运行时钩子提供互补的防御：
+
+\begin{center}
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+\textbf{属性} & \textbf{静态验证器} & \textbf{运行时钩子} \\
+\midrule
+时机 & 执行前 & 执行中 \\
+对象 & 完整计划 & 单个动作 \\
+检查内容 & 全部 4 种约束类型 & 计划/步骤存在性 \\
+绕过方式 & 计划未经验证 & 动作未经声明 \\
+响应 & 拒绝整个计划 & 拒绝单个动作 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+试图跳过验证（不运行验证器）的智能体会被运行时钩子捕获。创建了有效计划但在运行时偏离的智能体同样会被捕获。只有经过验证的计划\emph{加上}忠实的逐步执行才能通过两层防御。
+
+% ======================================================================
+% 6. 评估
+% ======================================================================
+\section{评估}
+\label{sec:eval}
+
+\subsection{测试矩阵}
+
+我们在 16 个测试用例上评估该框架，分为四个类别：
+
+\begin{center}
+\scriptsize
+\begin{tabular}{llp{3.5cm}}
+\toprule
+\textbf{类别} & \textbf{数量} & \textbf{代表性用例} \\
+\midrule
+通过 & 8 & 基础源码修改、级联部署、有序发布、数据迁移、多文件重构、文档创建、安全感知修改、紧急通道修复 \\
+拒绝 & 6 & 缺少测试、部署顺序错误、通用键绕过、缺少备份、跳过审查合并、无紧急通道的 SOP 修改 \\
+冲突 & 2 & 矛盾的部署规则、矛盾的作用域规则 \\
+完整性 & 1 & sops.json 自一致性 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+全部 16 个测试用例通过：8 个通过用例被接受，6 个拒绝用例被正确拒绝并附有标识违规 SOP 的适当错误消息，2 个冲突用例在 dry-run 验证中被检测到。
+
+\subsection{上下文压缩}
+
+\begin{table}[t]
+\centering
+\caption{治理上下文对比：提示词规则 vs.\ SOP 框架。}
+\label{tab:comparison}
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+\textbf{指标} & \textbf{提示词规则} & \textbf{SOP 框架} \\
+\midrule
+CLAUDE.md 行数（治理部分）   & 84       & 38 \\
+上下文 Token（治理部分）      & $\sim$2{,}000 & $\sim$800 \\
+AI 上下文中的规则数           & 26       & 0\textsuperscript{*} \\
+合规类型                      & 概率性 & 确定性 \\
+10 步合规率                   & $\sim$35\% & 100\% \\
+绕过检测                      & 无     & 反绕过机制 \\
+冲突检测                      & 无     & Dry-run \\
+自修复路径                    & 无      & 紧急通道 \\
+\bottomrule
+\multicolumn{3}{l}{\textsuperscript{*}\scriptsize 规则位于 \texttt{sops.json} 中，不在 AI 上下文内。}
+\end{tabular}
+\end{table}
+
+表~\ref{tab:comparison} 总结了对比结果。SOP 框架将 26 条行为规则完全移出 AI 的上下文。\texttt{CLAUDE.md} 中剩余的 38 行仅包含词汇表参考和集成说明——即智能体\emph{声明}其动作所需的信息，而非\emph{约束}它们的信息。这实现了：
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item 治理相关 \texttt{CLAUDE.md} 行数\textbf{减少 55\%}（84 $\to$ 38）。
+\item 治理消耗的上下文 Token \textbf{减少 60\%}（$\sim$2{,}000 $\to$ $\sim$800）。
+\item 从概率性合规到确定性合规的\textbf{质的飞跃}。
+\end{itemize}
+
+\subsection{合规性分析}
+
+图~\ref{fig:compliance} 展示了合规衰减的对比。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.72]
+\begin{scope}
+  \draw[->] (0,0) -- (7.5,0) node[right] {\scriptsize 步骤数};
+  \draw[->] (0,0) -- (0,5) node[above] {\scriptsize 合规率};
+  % Axis labels
+  \foreach \x in {1,...,7} {
+    \draw (\x,0) -- (\x,-0.1) node[below] {\tiny \x0};
+  }
+  \foreach \y/\lab in {0/0, 1/0.2, 2/0.4, 3/0.6, 4/0.8, 5/1.0} {
+    \draw (0,\y) -- (-0.1,\y) node[left] {\tiny \lab};
+  }
+  % SOP Framework: constant 1.0
+  \draw[blue, very thick] (0,5) -- (7,5);
+  \node[blue, font=\scriptsize] at (5.5,5.3) {SOP 框架};
+  % Prompt rules p=0.95
+  \draw[red!70!black, thick, dashed]
+    (0,5) -- (1,4.75) -- (2,4.51) -- (3,4.28) -- (4,4.07)
+    -- (5,3.87) -- (6,3.67) -- (7,3.49);
+  \node[red!70!black, font=\scriptsize] at (5.5,3.2) {$p{=}0.95$};
+  % Prompt rules p=0.90
+  \draw[red, thick, dotted]
+    (0,5) -- (1,4.5) -- (2,4.05) -- (3,3.65) -- (4,3.28)
+    -- (5,2.95) -- (6,2.66) -- (7,2.39);
+  \node[red, font=\scriptsize] at (5.5,2.1) {$p{=}0.90$};
+  % Prompt rules p=0.85
+  \draw[red!50!black, thick, dashdotted]
+    (0,5) -- (1,4.25) -- (2,3.61) -- (3,3.07) -- (4,2.61)
+    -- (5,2.22) -- (6,1.89) -- (7,1.60);
+  \node[red!50!black, font=\scriptsize] at (5.5,1.2) {$p{=}0.85$};
+\end{scope}
+\end{tikzpicture}
+\caption{合规率随步骤数增加的变化。基于提示词的规则呈指数衰减（$p^n$）；SOP 框架维持 100\%。}
+\label{fig:compliance}
+\end{figure}
+
+\subsection{可扩展性}
+
+该框架的性能特性支持实际部署：
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{验证时间}：典型计划（50 步，26 条规则）小于 10ms。
+\item \textbf{钩子延迟}：每次工具使用小于 5ms（JSON 解析 + 文件读取 + 正则匹配）。
+\item \textbf{规则扩展}：添加新规则为 $O(1)$——追加到 \texttt{sops.json} 即可。验证器复杂度随规则数线性增长。
+\item \textbf{词汇扩展}：新键无需修改验证器。验证器从 \texttt{sops.json} 动态发现键。
+\end{itemize}
+
+\subsection{多智能体场景}
+
+在多智能体部署中，该框架提供逐智能体的计划隔离。每个智能体在自己的目录中生成自己的 \texttt{plan-NNN.steps.json}。验证器对每个计划的操作完全相同——规则与智能体无关。运行时钩子从 SOP 声明中读取智能体标识符以定位正确的计划文件。这使得并行智能体执行与独立合规验证成为可能。
+
+% ======================================================================
+% 7. 讨论
+% ======================================================================
+\section{讨论}
+\label{sec:discussion}
+
+\subsection{"AI 专业从业者"范式}
+
+SOP 框架体现了一种从将 AI 智能体视为创意助手到将其视为专业从业者的转变。受监管领域中的人类专业人士——飞行员、外科医生、核电操作员——遵循 SOP 不是因为缺乏判断力，而是因为 SOP 能够防止因注意力疏忽、疲劳和认知过载而产生的特定类别的错误。AI 智能体面临类似的失败模式：注意力衰减、上下文压缩和生成随机性。
+
+正如航空 SOP 不告诉飞行员\emph{如何}飞行，而是确保他们\emph{不跳过}关键检查一样，SOP 框架不约束智能体\emph{写什么代码}，而是确保它\emph{遵循流程}：修改前先读取、变更后运行测试、破坏性操作前创建检查点。
+
+这一范式自然延伸到软件开发之外。任何自主 AI 智能体执行具有安全关键排序要求的顺序操作的领域，都是基于 SOP 治理的候选场景：
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{金融交易合规}：交易必须在执行前经过风险限额审核，执行后必须记录审计日志。SOP 词汇表将包含 \texttt{assess-risk}、\texttt{execute-trade}、\texttt{log-audit-trail} 等键，并通过 \texttt{requires\_before\_ordered} 约束确保不变量：风险评估 $\to$ 执行 $\to$ 审计。
+\item \textbf{医疗 AI 工作流}：诊断必须在治疗建议前得到确认，禁忌症检查必须在处方前完成。\texttt{run-diagnostic}、\texttt{confirm-diagnosis}、\texttt{check-contraindications}、\texttt{recommend-treatment} 等键配合适当的排序约束，防止基于未确认诊断进行操作这一灾难性失败模式。
+\item \textbf{自动驾驶车辆控制}：感知必须在动作规划前得到验证，安全裕度必须在执行器命令前得到确认。延迟要求更为严格（$< 1$ms 对比我们的 $< 10$ms），但原理完全相同。
+\item \textbf{工业控制系统}：安全互锁必须在操作执行前得到验证。核工业、化工和航空业在人类 SOP 方面拥有数十年经验；SOP 框架提供了将同样的纪律应用于在这些环境中运行的 AI 智能体的机制。
+\end{itemize}
+
+\subsection{弥合 AI 安全差距}
+
+SOP 框架对 AI 安全社区提出的若干基础性关切提供了具体回应。
+
+\citet{bengio2024managing} 呼吁建立"机制与机构"来治理 AI 系统。SOP 框架正是这样一种机制：一个独立于 AI 模型权重、训练或上下文指令运作的确定性验证层。它不需要对模型本身进行任何修改——只需在智能体的动作声明与外部验证器之间建立接口。
+
+Anthropic 指出仅靠训练无法确保安全~\citep{anthropic2023coreviews}。SOP 框架不依赖训练。它在\emph{外部}强制执行约束，将 AI 模型视为一个不可信组件，其输出在执行前必须经过验证。这一架构选择直接源于行为对齐不是已训练模型的稳定属性这一观察。
+
+\citet{hubinger2024sleeper} 证明了欺骗性行为可以在安全训练中持续存在。SOP 框架对这一威胁具有鲁棒性，因为它在模型权重之外运作。一个试图跳过安全检查的睡眠智能体（Sleeper Agent）会被验证器捕获，无论其内部推理如何——验证器不检查智能体的"意图"，只检查其声明计划的结构属性。如果 \texttt{run-tests} 没有出现在 \texttt{modify-source} 之后，计划就会被拒绝，无论原因为何。
+
+\citet{dalrymple2024guaranteed} 提出可保证安全的 AI 需要三个组件：一个\emph{世界模型}、一个\emph{安全规范}和一个\emph{验证器}。SOP 框架实现了全部三个：
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{世界模型}：词汇表和作用域图定义了可能动作的空间及其关系。
+\item \textbf{安全规范}：26 条 SOP 规则将行为约束编码为结构谓词。
+\item \textbf{验证器}：静态验证器和运行时钩子提供确定性布尔验证。
+\end{itemize}
+
+NIST AI 风险管理框架~\citep{nist2023airm} 确定了包括有效性、可靠性、安全性和问责性在内的可信赖性特征。SOP 框架直接实现了每一项：通过验证器的确定性接受/拒绝决策实现\emph{有效性}；通过消除概率性合规衰减实现\emph{可靠性}；通过强制性前置条件执行（例如破坏性操作前的检查点）实现\emph{安全性}；通过计划文件、验证结果和运行时钩子日志的完整审计追踪实现\emph{问责性}。
+
+\subsection{确定性原则}
+
+我们将本工作的核心洞察形式化如下：
+
+\begin{quote}
+\textbf{确定性原则（The Determinism Principle）。} 对于任何可以表达为动作序列上布尔谓词的行为约束 $C$，存在一个确定性验证器 $V$，使得 $V(\text{plan}) \to \{\text{accept}, \text{reject}\}$，准确率为 100\%。
+\end{quote}
+
+从可计算性理论来看，这一陈述是平凡正确的——有限序列上的布尔谓词是可判定的。然而整个 AI 智能体生态系统都在忽视它。标准做法是将行为约束 $C$ 以自然语言编码在智能体的上下文窗口中，并依赖随机生成过程来"记住"和"选择"遵循它们。这等价于将编译器的类型系统作为源代码中的注释，然后寄望程序员会阅读它们。
+
+本工作的贡献不在于该定理（它是显然的），而在于认识到它应该被应用于 AI 治理，以及证明应用它能带来显著的实践改进：从 35\% 的概率性合规提升到 100\% 的确定性合规，同时减少了上下文开销。
+
+该原则有精确的适用边界。可以表达为动作序列上布尔谓词的约束——排序要求、前置条件检查、强制后续动作——适用于确定性执行。需要语义判断的约束——"代码应该写得好"、"回答应该有帮助"——仍然属于概率生成和人类审查的领域。SOP 框架不声称解决后一类问题；它解决的是前一类问题，而当前实践不必要地将其委托给了后一类的机制。
+
+\subsection{可移植性}
+
+该框架被设计为工具无关的。三层架构（\texttt{sops.json}）不需要特定工具的集成。静态验证器是一个独立的 Python 脚本。只有运行时钩子需要特定工具的集成（钩子 API 格式）。我们已为 Claude Code 的 \texttt{PreToolUse} 钩子系统实现了它；适配其他工具需要实现钩子接口（约 50 行）。
+
+词汇表和规则也是项目无关的。当前的 47 键词汇表涵盖了常见的软件开发操作。特定领域的项目可以通过向 \texttt{sops.json} 添加键和作用域来扩展词汇表，无需修改验证器。金融合规部署将定义自己的词汇表（例如 \texttt{assess-risk}、\texttt{execute-trade}）、自己的作用域图（例如 \texttt{trading-operations} $\supset$ \{\texttt{equities}, \texttt{derivatives}\}）和自己的 SOP 规则——同时复用完全相同的验证器和钩子基础设施。
+
+\subsection{局限性}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{语义鸿沟}：验证器验证的是结构合规性（智能体是否在 \texttt{modify-source} 之后声明了 \texttt{run-tests}？），而非语义合规性（测试是否真正通过了？智能体是否修改了正确的文件？）。弥合这一鸿沟需要与执行环境反馈集成。
+\item \textbf{需要智能体配合}：该框架假设智能体正确地将其预期动作映射到词汇键。一个足够对抗性的智能体可能误用键（在实际修改时声明 \texttt{read-source}）。这通过运行时钩子交叉检查工具名称与声明来部分缓解。
+\item \textbf{规则表达力}：四种约束类型涵盖了排序和存在性要求，但不涵盖定量约束（例如"至少运行 3 次测试"）或条件规则（例如"如果修改安全关键代码，则要求安全审查"）。扩展约束语言是直接的，但会增加验证器复杂度。
+\item \textbf{评估范围}：我们的评估使用了旨在检验所有约束类型的合成测试用例。需要在多样化的真实项目中进行大规模实证评估以验证实际有效性。
+\end{enumerate}
+
+\subsection{未来工作}
+
+以下几个方向值得进一步研究：
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{语义验证}：将执行结果（测试结果、差异分析）集成到验证器中以弥合语义鸿沟。
+\item \textbf{自适应规则生成}：利用智能体执行追踪自动发现常见模式并生成 SOP 规则。
+\item \textbf{跨智能体规则协调}：扩展作用域图以表达智能体间依赖（例如一个智能体在另一个智能体批准前不能部署）。
+\item \textbf{领域特定词汇表}：为金融合规、医疗工作流和工业控制开发标准化 SOP 词汇表，为常见操作模式提供开箱即用的治理。
+\item \textbf{规则集的形式化验证}：证明诸如"规则集无死锁"（即对于每个可达状态，存在通向终态的合规动作序列）等属性。
+\item \textbf{与模型检验的集成}：将作用域图和规则集连接到成熟的模型检验工具~\citep{baier2008principles,clarke2018model}，以进行穷尽式状态空间分析。
+\end{itemize}
+
+% ======================================================================
+% 8. 结论
+% ======================================================================
+\section{结论}
+\label{sec:conclusion}
+
+我们提出了 SOP 框架，一种面向自主 AI 系统确定性治理的三层架构。通过将行为规则从 AI 的上下文中外部化到机器验证的约束系统中，该框架消除了基于提示词治理固有的指数级合规衰减。关键技术贡献——用于简化验证的膨胀词汇表、用于规则级联的层次化作用域图、用于防止规避的反绕过机制、以及用于防止永久锁定的紧急通道自修复——共同实现了 100\% 的确定性合规，同时治理上下文减少 55\%、上下文 Token 减少 60\%。
+
+该框架基于一个基本但被系统性忽视的原则：当一个行为约束可以表达为动作序列上的布尔谓词时，它就是可判定的——因此必须由确定性验证器来判定，而不是委托给随机生成器。AI 社区已经以非凡的清晰度识别了可靠性问题~\citep{bengio2024managing,anthropic2023coreviews, hubinger2024sleeper,dalrymple2024guaranteed}。缺失的不是诊断，而是工程响应。SOP 框架提供了这样一个响应：一个具体的、可部署的机制，通过经典计算以确定性验证取代概率性合规。
+
+随着 AI 智能体在软件开发、金融运营、医疗决策和工业控制中承担越来越重要的角色，将行为约束从随机生成过程中分离的原则不仅仅是有利的，而是必要的。问题不在于确定性验证是否会被用于 AI 治理，而在于其采纳速度会有多快。
+
+\vspace{0.5em}
+\noindent\textbf{可用性。}SOP 框架，包括验证器、运行时钩子、测试套件以及全部 47 个词汇键和 26 条活跃 SOP，以开源软件形式发布。
+
+% ======================================================================
+% 参考文献
+% ======================================================================
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

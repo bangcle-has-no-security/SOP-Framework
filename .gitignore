@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.blg
+*.out
+*.bbl
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Editor
+*.swp
+*.swo
+*~
+
+# SOP runtime state
+.sop-state/

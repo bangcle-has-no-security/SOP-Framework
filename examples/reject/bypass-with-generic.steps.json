@@ -1,0 +1,24 @@
+{
+  "plan_id": "reject-003",
+  "agent": "demo",
+  "description": "REJECT: use generic modify-file on src/** target — violates target_scope_map anti-bypass",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit"
+    },
+    {
+      "step": 2,
+      "action": "read-file",
+      "target": "src/main.py",
+      "description": "Read the file"
+    },
+    {
+      "step": 3,
+      "action": "modify-file",
+      "target": "src/main.py",
+      "description": "Use generic modify-file on src/ path — should be modify-source!"
+    }
+  ]
+}

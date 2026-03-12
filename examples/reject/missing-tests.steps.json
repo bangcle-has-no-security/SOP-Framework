@@ -1,0 +1,24 @@
+{
+  "plan_id": "reject-001",
+  "agent": "demo",
+  "description": "REJECT: modify source code without running tests after — violates source-modify-gate requires_after",
+  "steps": [
+    {
+      "step": 1,
+      "action": "git-commit-checkpoint",
+      "description": "Checkpoint commit before making changes"
+    },
+    {
+      "step": 2,
+      "action": "read-source",
+      "target": "src/main.py",
+      "description": "Read the source file"
+    },
+    {
+      "step": 3,
+      "action": "modify-source",
+      "target": "src/main.py",
+      "description": "Apply code change — but no run-tests follows!"
+    }
+  ]
+}

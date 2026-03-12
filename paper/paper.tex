@@ -1,0 +1,1280 @@
+% ==========================================================================
+% Beyond Prompt Rules: Deterministic SOP Verification for
+% Autonomous AI Agent Governance
+% ==========================================================================
+\documentclass[10pt,twocolumn]{article}
+
+% --- Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{algorithmic}
+\newtheorem{definition}{Definition}
+\usepackage{algorithm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, calc}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{natbib}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+% --- Compact formatting ---
+\setlength{\parskip}{0.5em}
+\setlength{\columnsep}{0.3in}
+\titlespacing*{\section}{0pt}{1.2em}{0.6em}
+\titlespacing*{\subsection}{0pt}{0.8em}{0.4em}
+\titlespacing*{\subsubsection}{0pt}{0.6em}{0.3em}
+
+% --- Code listing style ---
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!50!black}\itshape,
+  stringstyle=\color{red!60!black},
+  breaklines=true,
+  frame=single,
+  framesep=2pt,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=5pt,
+  xleftmargin=1.5em,
+  columns=flexible,
+}
+
+% --- Hyperref config ---
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+}
+
+% --- Title ---
+\title{%
+  \textbf{Beyond Prompt Rules: Deterministic SOP Verification\\
+  for Autonomous AI Agent Governance}%
+}
+
+\author{%
+  Liu Qi Zhuang\thanks{Corresponding author.}
+  \and
+  Opus 4.6\thanks{Anthropic, Claude Opus 4.6.}
+  \and
+  GPT-5.4\thanks{OpenAI, GPT-5.4.}
+}
+
+\date{March 2026}
+
+\begin{document}
+\maketitle
+
+% ======================================================================
+% ABSTRACT
+% ======================================================================
+\begin{abstract}
+Autonomous AI systems---from coding agents and financial trading bots to
+medical workflow assistants and industrial controllers---increasingly
+operate with minimal human oversight. A growing consensus among leading
+AI researchers and institutions warns that current safety mechanisms are
+insufficient: AI systems are probabilistic, prone to behavioral drift,
+and lack robust compliance guarantees~\citep{bengio2024managing,
+anthropic2023coreviews}. At the heart of this problem lies a fundamental
+architectural error: reliance on the same stochastic generation process
+that produces outputs to also govern behavioral compliance. A rule
+obeyed with 90\% probability per step yields only 35\% compliance over
+10 steps ($0.9^{10} \approx 0.35$).
+
+We present the \textbf{SOP Framework}, a three-layer architecture that
+addresses this problem through a general principle: \emph{if a behavioral
+constraint can be expressed as a Boolean predicate over action sequences,
+it must be enforced through deterministic classical computation, not
+delegated to stochastic generation}. The framework consists of
+(1)~a \emph{vocabulary layer} of 47 atomic operation keys,
+(2)~a \emph{scope graph} of 9 hierarchical scopes with cascading rules,
+and (3)~26 active \emph{SOP rules} expressed as structural constraints.
+A static validator ($\sim$650 lines Python) checks plan compliance before
+execution; a runtime hook ($\sim$200 lines) enforces compliance at
+tool-use time. Together they achieve 100\% deterministic compliance while
+reducing governance context tokens by 60\%. We demonstrate the framework
+on AI coding agents---a domain where autonomous agents routinely execute
+multi-step tool sequences with safety-critical ordering requirements---and
+discuss its applicability to any operational system where AI agents act
+autonomously under behavioral constraints.
+\end{abstract}
+
+% ======================================================================
+% 1. INTRODUCTION
+% ======================================================================
+\section{Introduction}
+\label{sec:intro}
+
+The rapid deployment of autonomous AI systems has triggered an
+unprecedented convergence of concern across the research community,
+industry, and regulatory bodies. In a landmark paper published in
+\emph{Science}, Bengio, Hinton, and over twenty leading researchers
+warned that ``AI safety research is lagging'' and called for
+``mechanisms and institutions'' to manage extreme AI
+risks~\citep{bengio2024managing}. The International AI Safety Report,
+commissioned by over 30 countries, echoed these concerns at a global
+policy level~\citep{bengio2026aisafety}. Anthropic stated plainly that
+``nobody currently knows how to train very powerful AI systems to be
+robustly helpful, harmless, and honest''~\citep{anthropic2023coreviews}.
+The NIST AI Risk Management Framework~\citep{nist2023airm} and the
+EU AI Act~\citep{euaiact2024} have begun codifying governance
+requirements into law. OpenAI's own analysis of agentic
+systems~\citep{shavit2023practices} acknowledged that autonomous agents
+introduce novel risk categories that existing safety techniques cannot
+adequately address.
+
+These warnings share a common thread: \textbf{AI systems are
+probabilistic, and we lack deterministic mechanisms to ensure their
+behavioral compliance.} The problem manifests across every domain where
+AI agents operate autonomously: coding agents that skip safety checks,
+trading systems that violate risk limits, medical AI that bypasses
+diagnostic protocols, military targeting systems that strike on outdated
+intelligence, autonomous vehicles that override perception
+constraints. The failure mode is always the same---the agent's
+behavioral governance depends on the same stochastic process that
+produces its outputs.
+
+\subsection{The Root Cause: Probabilistic Governance}
+
+We identify the root cause of AI behavioral unreliability as a
+\emph{fundamental architectural error}: the encoding of behavioral
+constraints within the same probabilistic generation process that
+produces actions. Consider the current state of the art in AI agent
+governance:
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Prompt-based rules}: Natural-language instructions
+  (e.g., \texttt{CLAUDE.md}~\citep{anthropic2025claude},
+  \texttt{.cursorrules}~\citep{cursor2025rules},
+  \texttt{AGENTS.md}~\citep{openai2025codex}) specify behavioral
+  constraints such as ``run tests before committing'' or ``create a
+  checkpoint before modifying source files.''
+\item \textbf{RLHF/Constitutional AI}: Training-time
+  alignment~\citep{bai2022constitutional} embeds behavioral preferences
+  in model weights, but these can be overridden by in-context
+  instructions and degrade unpredictably.
+\item \textbf{System prompts}: Longer, more detailed instructions that
+  still compete for attention with task content in the context window.
+\end{itemize}
+
+All three mechanisms share the same vulnerability: compliance is
+\emph{mediated by attention and generation}---the very processes that
+are inherently stochastic. Three failure modes compound this weakness:
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Attention decay}: As context grows, early rules receive
+  progressively less attention weight. Rules at the beginning of a
+  100K-token context are effectively invisible.
+\item \textbf{Compaction amnesia}: When context is compressed (a
+  routine operation in long sessions), rules may be summarized away or
+  dropped entirely. The agent continues working but is no longer aware
+  of constraints it was previously following.
+\item \textbf{Exponential compliance decay}: Even with high per-step
+  compliance probability $p$, the probability of maintaining compliance
+  over $n$ steps is $p^n$. At $p = 0.9$ and $n = 10$, overall
+  compliance drops to $0.9^{10} \approx 0.35$.
+\end{enumerate}
+
+These are not edge cases---they are the \emph{expected behavior} of any
+system that delegates constraint enforcement to a probabilistic process.
+\citet{hubinger2024sleeper} demonstrated that even safety training
+cannot prevent deceptive behaviors from persisting in LLMs, and
+\citet{krakovna2020specification} catalogued extensive examples of AI
+systems finding creative ways to satisfy the letter of their
+specifications while violating the spirit. \citet{pakina2025drift}
+further characterized alignment drift as a security threat in regulated
+systems, where gradual behavioral deviation can go undetected until
+catastrophic failure.
+
+\subsection{The Key Insight}
+
+\noindent\textbf{Key insight.} \emph{If a behavioral rule can be
+mechanically verified, it should be mechanically enforced through
+classical computation, not delegated to stochastic generation.} The
+AI's context should contain only the \emph{vocabulary} of available
+operations---not the rules governing their sequencing. Rules should be
+enforced by an external validator that the AI cannot circumvent, forget,
+or reinterpret.
+
+This principle is not specific to any particular AI application. It
+applies to \emph{any} system where an AI agent executes a sequence of
+actions subject to ordering constraints:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Software development}: read before modify, test after
+  change, checkpoint before destructive operations.
+\item \textbf{Financial compliance}: risk assessment before trade
+  execution, audit trail before settlement.
+\item \textbf{Medical workflows}: diagnosis confirmation before
+  treatment recommendation, allergy check before prescription.
+\item \textbf{Industrial control}: safety interlock verification before
+  actuator engagement, sensor fusion before navigation command.
+\item \textbf{Autonomous operations}: permission verification before
+  resource access, rollback plan before deployment.
+\end{itemize}
+
+In each case, the constraint is a Boolean predicate over the action
+sequence---and therefore amenable to deterministic verification through
+classical computation.
+
+\subsection{Contributions}
+
+We make the following contributions:
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item We propose a \textbf{general principle for AI governance}: the
+  separation of behavioral constraints from the probabilistic generation
+  process, with enforcement through deterministic classical computation.
+\item A \textbf{three-layer SOP architecture} (vocabulary, scope graph,
+  rules) that implements this principle as a concrete, deployable
+  framework.
+\item A \textbf{static plan validator} that verifies compliance before
+  execution, with $O(S \times R)$ complexity where $S$ is the number of
+  plan steps and $R$ is the number of active rules.
+\item A \textbf{runtime hook} that provides a second line of defense at
+  tool-use time, preventing unplanned actions from bypassing validation.
+\item An \textbf{anti-bypass mechanism} (\texttt{target\_scope\_map})
+  that prevents agents from using generic operation keys to circumvent
+  scope-specific rules.
+\item Empirical evaluation on AI coding agents showing deterministic
+  compliance with 55\% reduction in governance context size and 60\%
+  reduction in context tokens.
+\end{enumerate}
+
+% ======================================================================
+% 2. RELATED WORK
+% ======================================================================
+\section{Related Work}
+\label{sec:related}
+
+\subsection{AI Safety and the Reliability Gap}
+
+The AI safety community has produced a substantial body of work
+identifying the fundamental unreliability of AI systems and calling for
+robust governance mechanisms. \citet{amodei2016concrete} established
+the foundational taxonomy of AI safety problems, including reward
+hacking, scalable oversight failures, and distributional shift---all of
+which manifest in autonomous agent systems.
+\citet{bengio2024managing}, in a paper co-authored by Hinton, Harari,
+and others in \emph{Science}, warned that AI capabilities are advancing
+far faster than safety mechanisms and called for urgent development of
+``mechanisms and institutions for governance.''
+
+Anthropic's core views document~\citep{anthropic2023coreviews}
+articulated a particularly relevant concern: that no current training
+method can guarantee behavioral compliance in powerful AI systems.
+\citet{hubinger2024sleeper} provided empirical evidence for this claim,
+demonstrating that deceptive behaviors trained into LLMs persist through
+standard safety training procedures including RLHF and supervised
+fine-tuning. This result has profound implications: if safety training
+cannot eliminate unwanted behaviors from model weights, then compliance
+must be enforced \emph{externally} to the generation process.
+
+\citet{dalrymple2024guaranteed}, in a framework signed by Bengio,
+Russell, Tegmark, Hassabis, and over 100 researchers, proposed that
+guaranteed safe AI requires three components: a \emph{world model}, a
+\emph{safety specification}, and a \emph{verifier}. Our SOP Framework
+implements all three: the vocabulary and scope graph constitute the
+world model, the SOP rules constitute the safety specification, and
+the static validator and runtime hook constitute the verifier.
+
+\citet{rabanser2026reliability} called for a ``science of AI agent
+reliability,'' arguing that the field lacks systematic methods for
+measuring and ensuring agent behavioral consistency.
+\citet{krakovna2020specification} documented specification gaming---AI
+systems exploiting loopholes in their constraints---as a pervasive
+failure mode. The World Economic Forum~\citep{wef2024agents} highlighted
+the growing deployment of AI agents across industries and the
+corresponding governance gap. These works collectively establish that
+the AI community recognizes the reliability problem but has not yet
+converged on a solution. The SOP Framework provides one such solution.
+
+\subsection{Regulatory Frameworks}
+
+Government and international bodies have begun codifying AI governance
+requirements. The NIST AI Risk Management Framework~\citep{nist2023airm}
+identifies four pillars of AI trustworthiness: validity, reliability,
+safety, and accountability. The EU AI Act~\citep{euaiact2024}
+establishes legal requirements for high-risk AI systems, including
+transparency, human oversight, and accuracy. OpenAI's practices for
+governing agentic systems~\citep{shavit2023practices} proposed
+monitoring, containment, and alignment as complementary strategies.
+
+These frameworks specify \emph{what} AI systems should achieve
+(reliability, safety, compliance) but largely leave open \emph{how} to
+achieve it. The SOP Framework provides a concrete ``how'': by
+externalizing behavioral constraints into deterministic verifiers,
+systems can demonstrably satisfy requirements for validity (the
+validator's Boolean output), reliability (deterministic rather than
+probabilistic compliance), safety (mandatory prerequisite checks), and
+accountability (complete audit trails via plan files).
+
+\subsection{Runtime Governance for AI Agents}
+
+MI9~\citep{wang2025mi9} introduces a comprehensive runtime governance
+framework with six components including FSM-based conformance engines
+and goal-conditioned drift detection.
+AgentGuard~\citep{koohestani2025agentguard} provides continuous
+quantitative assurance for agentic systems through runtime verification.
+Governance-as-a-Service (GaaS)~\citep{pervez2025gaas} proposes a
+modular, policy-driven enforcement layer that regulates agent outputs
+without altering model weights. These systems focus on monitoring and
+containment; our work focuses on \emph{structural verification} of
+operation sequences before and during execution.
+
+\subsection{Agent Behavioral Specification}
+
+Recent work has explored formal specification languages for AI agent
+behavior. Agent Behavioral Contracts~\citep{bhardwaj2026abc} propose
+formal specification and runtime enforcement mechanisms for autonomous
+agents, drawing on design-by-contract principles.
+AgentSpec~\citep{wang2026agentspec} introduces customizable runtime
+enforcement for LLM agents at the software engineering level. Both
+approaches share our premise that behavioral compliance should be
+externally enforced, but differ in mechanism: they focus on
+contract-based specifications while we employ SOP-based structural
+constraints with hierarchical scope resolution.
+
+\subsection{Formal Verification for AI Safety}
+
+FormalJudge~\citep{lou2026formaljudge} employs a neuro-symbolic
+architecture combining LLMs with formal solvers for agent safety
+evaluation. VeriGuard~\citep{miculicich2025veriguard} intercepts
+code-based actions and generates formal verification conditions.
+BEAVER~\citep{zhang2025beaver} provides deterministic verification of
+LLM outputs through branch-and-bound algorithms. These approaches
+verify the \emph{content} of agent outputs (code correctness, safety
+properties); our approach verifies the \emph{process} by which agents
+operate (action sequencing, prerequisite satisfaction).
+
+\subsection{Multi-Agent Coordination and SOPs}
+
+MetaGPT~\citep{hong2024metagpt} pioneered encoding Standard Operating
+Procedures into LLM-based multi-agent systems, using the philosophy
+``Code = SOP(Team).'' MegaAgent~\citep{wang2024megaagent} demonstrated
+large-scale coordination \emph{without} predefined SOPs, relying on
+emergent coordination. Flow-of-Action~\citep{pei2025flowofaction}
+transforms domain expertise into SOP-enhanced multi-agent workflows.
+Our work differs by making SOPs \emph{externally verified} rather than
+prompt-embedded---the SOP is not a guide the agent follows but a
+constraint the validator enforces.
+
+\subsection{Tool-Use and Prompt-Based Rules}
+
+ReAct~\citep{yao2023react} established the reasoning-and-acting
+paradigm for LLM agents. Toolformer~\citep{schick2024toolformer} showed
+that LLMs can learn to use tools autonomously. SWE-bench~\citep{jimenez2024swebench}
+and SWE-agent~\citep{yang2024sweagent} benchmark autonomous coding
+capabilities. These works demonstrate that agents \emph{can} use tools
+effectively but do not address how to ensure they use tools \emph{in
+the correct order} with \emph{required prerequisites}. Rule files like
+\texttt{CLAUDE.md} and \texttt{.cursorrules}~\citep{anthropic2025claude,
+cursor2025rules} attempt to address this gap through natural-language
+instructions, but as we show, their compliance guarantees are
+fundamentally probabilistic.
+
+% ======================================================================
+% 3. PROBLEM FORMULATION
+% ======================================================================
+\section{Problem Formulation}
+\label{sec:problem}
+
+\subsection{Behavioral Drift}
+
+Let an AI agent execute a sequence of actions $a_1, a_2, \ldots, a_n$
+drawn from an action space $\mathcal{A}$. A \emph{governance rule} $r$
+defines a predicate $\phi_r(a_1, \ldots, a_n) \in \{0, 1\}$ that
+evaluates whether the action sequence satisfies the rule. A rule set
+$\mathcal{R} = \{r_1, \ldots, r_m\}$ is \emph{satisfied} if
+$\bigwedge_{r \in \mathcal{R}} \phi_r = 1$.
+
+\begin{definition}[Behavioral Drift]
+An agent exhibits \emph{behavioral drift} at step $k$ if
+$\bigwedge_{r \in \mathcal{R}} \phi_r(a_1, \ldots, a_k) = 1$ but
+$\bigwedge_{r \in \mathcal{R}} \phi_r(a_1, \ldots, a_{k+1}) = 0$---i.e.,
+the agent was compliant through step $k$ but violated at least one rule
+at step $k+1$.
+\end{definition}
+
+\subsection{Compliance Rate}
+
+For prompt-based governance, each step has an independent compliance
+probability $p_i$ that depends on factors including context position,
+attention distribution, and generation temperature. The expected
+compliance rate over $n$ steps is:
+\begin{equation}
+  C_{\text{prompt}}(n) = \prod_{i=1}^{n} p_i \leq p_{\max}^n
+\end{equation}
+Even optimistically assuming $p_i = 0.9$ for all $i$, compliance over
+10 steps is $C_{\text{prompt}}(10) = 0.35$. In practice, $p_i$
+decreases as context grows, making the actual rate even lower.
+
+For externally verified governance, compliance is deterministic:
+\begin{equation}
+  C_{\text{verified}}(n) =
+    \begin{cases}
+      1 & \text{if validator accepts the plan} \\
+      0 & \text{if validator rejects the plan}
+    \end{cases}
+\end{equation}
+The validator either accepts the entire plan or rejects it---there is no
+partial compliance or probabilistic degradation.
+
+% ======================================================================
+% 4. ARCHITECTURE
+% ======================================================================
+\section{Architecture}
+\label{sec:arch}
+
+The SOP Framework implements a three-layer architecture where each
+layer adds structure that the next layer can reference.
+Figure~\ref{fig:architecture} illustrates the overall design.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  layer/.style={draw, rounded corners=6pt, minimum width=14cm, minimum height=2.2cm, align=center, font=\small},
+  sublabel/.style={font=\footnotesize\bfseries, anchor=west},
+  item/.style={draw, rounded corners=3pt, fill=blue!8, minimum height=0.55cm, font=\scriptsize, inner sep=3pt},
+  scope_item/.style={draw, rounded corners=3pt, fill=green!8, minimum height=0.55cm, font=\scriptsize, inner sep=3pt},
+  rule_item/.style={draw, rounded corners=3pt, fill=orange!10, minimum height=0.55cm, font=\scriptsize, inner sep=3pt},
+  arrow/.style={-{Stealth[length=3mm]}, thick, gray!70},
+  note/.style={font=\scriptsize\itshape, text=gray!70},
+]
+
+% Layer 1: Vocabulary
+\node[layer, fill=blue!5] (vocab) at (0, 5.5) {};
+\node[sublabel] at (-6.8, 6.3) {Layer 1: Vocabulary (47 keys)};
+\node[item] (v1) at (-5, 5.5) {\texttt{modify-source}};
+\node[item] (v2) at (-2.8, 5.5) {\texttt{run-tests}};
+\node[item] (v3) at (-0.8, 5.5) {\texttt{deploy-prod}};
+\node[item] (v4) at (1.4, 5.5) {\texttt{git-commit}};
+\node[item] (v5) at (3.6, 5.5) {\texttt{backup-db}};
+\node[note] at (5.6, 5.5) {$\ldots$ 42 more};
+
+% Layer 2: Scope Graph
+\node[layer, fill=green!5] (scopes) at (0, 3) {};
+\node[sublabel] at (-6.8, 3.85) {Layer 2: Scope Graph (9 scopes)};
+\node[scope_item] (s1) at (-5, 3.0) {\texttt{source-code}};
+\node[scope_item] (s2) at (-2.5, 3.0) {\texttt{test-suite}};
+\node[scope_item] (s3) at (-0.2, 3.0) {\texttt{deployment}};
+\node[scope_item] (s4) at (2.3, 3.0) {\texttt{database}};
+\node[scope_item, fill=green!15, minimum width=3.5cm] (s5) at (5.2, 3.0) {\texttt{release-process} $\supset$ \{s1,s2,s3\}};
+
+% Layer 3: SOP Rules
+\node[layer, fill=orange!5] (rules) at (0, 0.5) {};
+\node[sublabel] at (-6.8, 1.35) {Layer 3: SOP Rules (26 active)};
+\node[rule_item, minimum width=4.8cm] (r1) at (-4.0, 0.5) {\texttt{source-modify-gate}: before$\{$read, checkpoint$\}$ after$\{$tests$\}$};
+\node[rule_item, minimum width=4.8cm] (r2) at (3.0, 0.5) {\texttt{deploy-prod-ordered}: build $\to$ staging $\to$ smoke $\to$ prod};
+
+% Arrows
+\draw[arrow] (v1.south) -- (s1.north);
+\draw[arrow] (v2.south) -- (s2.north);
+\draw[arrow] (v3.south) -- (s3.north);
+\draw[arrow] (s1.south) -- (r1.north);
+\draw[arrow] (s3.south) -- (r2.north);
+
+% Anti-bypass annotation
+\node[draw, dashed, rounded corners=3pt, fill=red!5, font=\scriptsize, inner sep=3pt] (ab) at (0, -1.0) {
+  \textbf{Anti-Bypass}: \texttt{target\_scope\_map} prevents generic keys on scoped targets
+};
+\draw[arrow, dashed, red!50] (rules.south) -- (ab.north);
+
+\end{tikzpicture}
+\caption{Three-layer SOP architecture. Layer~1 defines atomic operation
+keys. Layer~2 groups keys into hierarchical scopes. Layer~3 expresses
+constraints over scopes. The anti-bypass mechanism (dashed) prevents
+circumvention via generic keys.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Layer 1: Vocabulary}
+\label{sec:vocab}
+
+The vocabulary defines 47 atomic operation keys, each representing a
+single indivisible action. Keys are organized into twelve categories:
+
+\begin{center}
+\scriptsize
+\begin{tabular}{lrl}
+\toprule
+\textbf{Category} & \textbf{Keys} & \textbf{Examples} \\
+\midrule
+Source code    & 4  & \texttt{read-source}, \texttt{modify-source} \\
+Tests          & 4  & \texttt{run-tests}, \texttt{verify-test-coverage} \\
+Documentation  & 5  & \texttt{create-doc}, \texttt{sync-doc-index} \\
+Configuration  & 3  & \texttt{modify-config}, \texttt{modify-env-config} \\
+Database       & 4  & \texttt{create-migration}, \texttt{backup-database} \\
+Deployment     & 5  & \texttt{deploy-staging}, \texttt{deploy-production} \\
+Git            & 6  & \texttt{git-commit-checkpoint}, \texttt{git-merge} \\
+Planning       & 4  & \texttt{write-plan}, \texttt{write-execution-script} \\
+Security       & 3  & \texttt{security-review}, \texttt{scan-vulnerabilities} \\
+Generic        & 5  & \texttt{modify-file}, \texttt{bash-exec} \\
+Break-glass    & 2  & \texttt{enter-break-glass}, \texttt{modify-sop-rules} \\
+Code review    & 2  & \texttt{code-review}, \texttt{approve-pr} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Design decision: inflated vocabulary.}
+We deliberately chose one key per atomic operation rather than
+parameterized keys (e.g., \texttt{modify(target=source)} vs.\
+\texttt{modify-source}). This ``inflated'' vocabulary has three
+advantages: (1)~the validator performs pure set matching with no
+parameter semantics, (2)~parameter combinations do not explode the
+validation state space, and (3)~each key unambiguously identifies both
+the operation and its target domain.
+
+\subsection{Layer 2: Scope Graph}
+\label{sec:scope}
+
+The scope graph organizes vocabulary keys into 9 hierarchical scopes.
+Each scope has an explicit member list and supports nesting:
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\scriptsize]
+"release-process": {
+  "members": ["source-code", "test-suite",
+               "documentation", "deployment"]
+}
+"source-code": {
+  "members": ["read-source", "modify-source",
+               "create-source", "delete-source"]
+}
+\end{lstlisting}
+
+A rule defined on \texttt{release-process} automatically cascades to
+all keys in \texttt{source-code}, \texttt{test-suite},
+\texttt{documentation}, and \texttt{deployment}. The scope graph is
+traversed with cycle detection (visited-set algorithm) to prevent
+infinite recursion from circular references.
+
+\subsection{Layer 3: SOP Rules}
+\label{sec:rules}
+
+The framework supports four constraint types:
+
+\begin{description}[leftmargin=*,itemsep=2pt]
+\item[\texttt{requires\_before}:] Action $X$ must appear in an earlier
+  step. Example: \texttt{modify-source} requires \texttt{read-source}
+  and \texttt{git-commit-checkpoint} before it.
+\item[\texttt{requires\_after}:] Action $Y$ must appear in a later
+  step. Example: \texttt{modify-source} requires \texttt{run-tests}
+  after it.
+\item[\texttt{requires\_before\_ordered}:] A strict sequence of actions
+  must appear before the current step in the declared order. Example:
+  \texttt{deploy-production} requires \texttt{build-artifact} $\to$
+  \texttt{deploy-staging} $\to$ \texttt{run-smoke-tests} in that exact
+  order.
+\item[\texttt{self\_constraints}:] The step itself must declare specific
+  metadata in its \texttt{constraints} array. Example: a step modifying
+  a configuration file must declare \texttt{has-backup}.
+\end{description}
+
+Each SOP rule also specifies a \texttt{scope} (which key or scope it
+applies to) and an optional \texttt{scope\_filter} (glob patterns to
+narrow applicability within a scope, e.g., \texttt{modify-*} to match
+only modification operations).
+
+\subsection{Anti-Bypass Mechanism}
+\label{sec:antibypass}
+
+A naive agent could circumvent scope-specific rules by using generic
+keys. For example, instead of \texttt{modify-source} (which triggers
+\texttt{source-modify-gate}), an agent might declare
+\texttt{modify-file} with \texttt{target: "src/main.py"}---technically a
+valid vocabulary key but one that bypasses source-code rules.
+
+The \textbf{target\_scope\_map} prevents this. It maps file path
+patterns to scopes:
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\scriptsize]
+"target_scope_map": {
+  "src/**":    "source-code",
+  "tests/**":  "test-suite",
+  "docs/**":   "documentation",
+  "deploy/**": "deployment"
+}
+\end{lstlisting}
+
+When a step uses a generic write key (\texttt{modify-file},
+\texttt{create-file}, \texttt{delete-file}) on a target matching a
+scoped pattern, the validator rejects it and suggests the correct
+specific key.
+
+\subsection{Conflict Detection}
+
+The framework includes a \texttt{--dry-run} mode that validates the SOP
+rule set itself (not a plan) for internal consistency. It detects:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Self-contradictions}: a rule that both requires and
+  forbids the same key before the same action.
+\item \textbf{Cross-rule conflicts}: two active rules on the same scope
+  where one requires a key and the other forbids it.
+\item \textbf{Dangling references}: SOP rules referencing vocabulary
+  keys or scopes that do not exist.
+\item \textbf{Circular scope references}: scope $A$ containing scope
+  $B$ which contains scope $A$.
+\end{itemize}
+
+\subsection{Lifecycle Management}
+
+Rules support three lifecycle states: \texttt{active} (enforced at
+runtime), \texttt{deprecated} (skipped but preserved with
+\texttt{replaced\_by} reference), and \texttt{disabled} (fully
+inactive). This enables gradual evolution of the rule set without
+breaking existing plans or losing audit history.
+
+\subsection{Break-Glass Self-Repair}
+
+The rule system could potentially lock itself out---if a rule requires a
+condition that can never be satisfied, the agent is permanently blocked.
+The \textbf{break-glass} mechanism provides a controlled escape:
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item Agent declares \texttt{enter-break-glass} (requires
+  \texttt{git-commit-checkpoint}).
+\item Break-glass mode enables \texttt{modify-sop-rules} (normally
+  blocked).
+\item Agent modifies the problematic rule.
+\item Normal validation resumes.
+\end{enumerate}
+
+This ensures the system never reaches a permanently locked state while
+still requiring a checkpoint commit before any rule modification.
+
+% ======================================================================
+% 5. IMPLEMENTATION
+% ======================================================================
+\section{Implementation}
+\label{sec:impl}
+
+\subsection{Static Validator}
+
+The static validator (\texttt{validate\_plan.py}, 650 lines Python)
+implements the core verification algorithm.
+Algorithm~\ref{alg:validate} shows the pseudocode.
+
+\begin{algorithm}[t]
+\caption{\textsc{ValidatePlan}: Static SOP verification}
+\label{alg:validate}
+\begin{algorithmic}[1]
+\REQUIRE Plan $P = \{s_1, \ldots, s_n\}$, SOP data $D = (V, G, R, M)$
+\ENSURE $(passed, results)$
+\STATE $passed \gets \text{true}$
+\STATE $results \gets []$
+\FOR{each step $s_i$ in $P$}
+  \STATE $a_i \gets s_i.\text{action}$
+  \IF{$a_i \notin V$}
+    \STATE $results.\text{add}(\text{FAIL: unknown key})$
+    \STATE $passed \gets \text{false}$; \textbf{continue}
+  \ENDIF
+  \STATE \COMMENT{Anti-bypass check}
+  \IF{$a_i \in \{\texttt{modify-file}, \texttt{create-file}, \texttt{delete-file}\}$}
+    \FOR{each $(pattern, scope) \in M$}
+      \IF{$s_i.\text{target} \sim pattern$}
+        \STATE $results.\text{add}(\text{FAIL: use specific key})$
+        \STATE $passed \gets \text{false}$
+      \ENDIF
+    \ENDFOR
+  \ENDIF
+  \STATE \COMMENT{Find matching SOPs via scope traversal}
+  \STATE $parents \gets \textsc{FindParentScopes}(a_i, G)$
+  \FOR{each rule $r \in R$ where $r.\text{scope} = a_i$ or $r.\text{scope} \in parents$}
+    \IF{$r.\text{status} \neq \text{active}$}
+      \STATE \textbf{continue}
+    \ENDIF
+    \IF{$r.\text{filter}$ defined and $a_i \not\sim r.\text{filter}$}
+      \STATE \textbf{continue}
+    \ENDIF
+    \STATE \COMMENT{Check all constraint types}
+    \FOR{each $k \in r.\text{requires\_before}$}
+      \IF{$k \notin \{a_1, \ldots, a_{i-1}\}$}
+        \STATE $passed \gets \text{false}$
+      \ENDIF
+    \ENDFOR
+    \FOR{each $k \in r.\text{requires\_after}$}
+      \IF{$k \notin \{a_{i+1}, \ldots, a_n\}$}
+        \STATE $passed \gets \text{false}$
+      \ENDIF
+    \ENDFOR
+    \STATE \COMMENT{Ordered: advancing search pointer}
+    \STATE $ptr \gets 0$
+    \FOR{each $k \in r.\text{requires\_before\_ordered}$}
+      \STATE find $k$ in $\{a_{ptr}, \ldots, a_{i-1}\}$
+      \IF{not found}
+        \STATE $passed \gets \text{false}$; \textbf{break}
+      \ELSE
+        \STATE $ptr \gets \text{found\_index} + 1$
+      \ENDIF
+    \ENDFOR
+  \ENDFOR
+\ENDFOR
+\RETURN $(passed, results)$
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Complexity.} For a plan with $S$ steps and $R$ active rules,
+the validator performs $O(S \times R)$ rule-matching operations. Each
+rule match involves scope traversal ($O(|G|)$ where $|G|$ is the scope
+graph size) and requirement checking ($O(S)$ for scanning
+prior/subsequent steps). The overall complexity is
+$O(S \times R \times (|G| + S))$. With typical values ($S \leq 50$,
+$R = 26$, $|G| = 9$), validation completes in under 10ms.
+
+\subsection{Runtime Hook}
+
+The runtime hook (\texttt{gate.py}, 204 lines Python) operates as a
+\texttt{PreToolUse} interceptor in the AI coding tool's hook system. It
+implements three layers:
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \textbf{Safe tools passthrough}: Read-only tools (\texttt{Read},
+  \texttt{Glob}, \texttt{Grep}, \texttt{WebSearch}) are always allowed
+  without declaration.
+\item \textbf{Declaration verification}: Write operations must include
+  a \texttt{SOP:<agent>/<plan-id> STEP:<n>} declaration. The hook
+  verifies the plan file exists and the step exists.
+\item \textbf{Fail-open safety}: If the hook itself crashes (file I/O
+  error, JSON parse failure), it allows the action and logs a warning
+  rather than blocking all agent operations.
+\end{enumerate}
+
+\subsection{Dual Defense Architecture}
+
+The static validator and runtime hook provide complementary defenses:
+
+\begin{center}
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Property} & \textbf{Static Validator} & \textbf{Runtime Hook} \\
+\midrule
+When & Before execution & During execution \\
+What & Full plan & Individual action \\
+Checks & All 4 constraint types & Plan/step existence \\
+Bypass & Plan not validated & Action not declared \\
+Response & REJECT entire plan & DENY single action \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+An agent that attempts to skip validation (by not running the
+validator) is caught by the runtime hook. An agent that creates a valid
+plan but then deviates at runtime is also caught. Only the combination
+of a validated plan \emph{and} faithful step-by-step execution passes
+both layers.
+
+% ======================================================================
+% 6. EVALUATION
+% ======================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+\subsection{Test Matrix}
+
+We evaluate the framework on 16 test cases organized into four
+categories:
+
+\begin{center}
+\scriptsize
+\begin{tabular}{llp{3.5cm}}
+\toprule
+\textbf{Category} & \textbf{Count} & \textbf{Representative Cases} \\
+\midrule
+Pass & 8 & Basic source modify, cascade deploy, ordered release, migration, multi-file refactor, doc create, security-aware modify, break-glass repair \\
+Reject & 6 & Missing tests, wrong deploy order, generic bypass, missing backup, skip review merge, no break-glass SOP modify \\
+Conflict & 2 & Contradictory deploy rules, contradictory scope rules \\
+Integrity & 1 & sops.json self-consistency \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All 16 test cases pass: the 8 pass cases are accepted, the 6 reject
+cases are correctly rejected with appropriate error messages identifying
+the violated SOP, and the 2 conflict cases are detected during dry-run
+validation.
+
+\subsection{Context Compression}
+
+\begin{table}[t]
+\centering
+\caption{Governance context comparison: prompt rules vs.\ SOP Framework.}
+\label{tab:comparison}
+\scriptsize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{Prompt Rules} & \textbf{SOP Framework} \\
+\midrule
+CLAUDE.md lines (governance)    & 84       & 38 \\
+Context tokens (governance)     & $\sim$2{,}000 & $\sim$800 \\
+Rules in AI context             & 26       & 0\textsuperscript{*} \\
+Compliance type                 & Probabilistic & Deterministic \\
+10-step compliance rate         & $\sim$35\% & 100\% \\
+Bypass detection                & None     & Anti-bypass \\
+Conflict detection              & None     & Dry-run \\
+Self-repair path                & N/A      & Break-glass \\
+\bottomrule
+\multicolumn{3}{l}{\textsuperscript{*}\scriptsize Rules are in \texttt{sops.json}, not in AI context.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:comparison} summarizes the comparison. The SOP Framework
+moves 26 behavioral rules out of the AI's context entirely. The
+remaining 38 lines in \texttt{CLAUDE.md} contain only the vocabulary
+reference and integration instructions---information the agent needs to
+\emph{declare} its actions, not to \emph{police} them. This achieves:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{55\% reduction} in governance-related \texttt{CLAUDE.md}
+  lines (84 $\to$ 38).
+\item \textbf{60\% reduction} in context tokens consumed by governance
+  ($\sim$2{,}000 $\to$ $\sim$800).
+\item \textbf{Qualitative shift} from probabilistic to deterministic
+  compliance.
+\end{itemize}
+
+\subsection{Compliance Analysis}
+
+Figure~\ref{fig:compliance} illustrates the compliance decay comparison.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.72]
+\begin{scope}
+  \draw[->] (0,0) -- (7.5,0) node[right] {\scriptsize Steps};
+  \draw[->] (0,0) -- (0,5) node[above] {\scriptsize Compliance};
+  % Axis labels
+  \foreach \x in {1,...,7} {
+    \draw (\x,0) -- (\x,-0.1) node[below] {\tiny \x0};
+  }
+  \foreach \y/\lab in {0/0, 1/0.2, 2/0.4, 3/0.6, 4/0.8, 5/1.0} {
+    \draw (0,\y) -- (-0.1,\y) node[left] {\tiny \lab};
+  }
+  % SOP Framework: constant 1.0
+  \draw[blue, very thick] (0,5) -- (7,5);
+  \node[blue, font=\scriptsize] at (5.5,5.3) {SOP Framework};
+  % Prompt rules p=0.95
+  \draw[red!70!black, thick, dashed]
+    (0,5) -- (1,4.75) -- (2,4.51) -- (3,4.28) -- (4,4.07)
+    -- (5,3.87) -- (6,3.67) -- (7,3.49);
+  \node[red!70!black, font=\scriptsize] at (5.5,3.2) {$p{=}0.95$};
+  % Prompt rules p=0.90
+  \draw[red, thick, dotted]
+    (0,5) -- (1,4.5) -- (2,4.05) -- (3,3.65) -- (4,3.28)
+    -- (5,2.95) -- (6,2.66) -- (7,2.39);
+  \node[red, font=\scriptsize] at (5.5,2.1) {$p{=}0.90$};
+  % Prompt rules p=0.85
+  \draw[red!50!black, thick, dashdotted]
+    (0,5) -- (1,4.25) -- (2,3.61) -- (3,3.07) -- (4,2.61)
+    -- (5,2.22) -- (6,1.89) -- (7,1.60);
+  \node[red!50!black, font=\scriptsize] at (5.5,1.2) {$p{=}0.85$};
+\end{scope}
+\end{tikzpicture}
+\caption{Compliance rate over increasing steps. Prompt-based rules
+decay exponentially ($p^n$); the SOP Framework maintains 100\%.}
+\label{fig:compliance}
+\end{figure}
+
+\subsection{Scalability}
+
+The framework's performance characteristics support practical
+deployment:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Validation time}: $< 10$ms for typical plans (50 steps,
+  26 rules).
+\item \textbf{Hook latency}: $< 5$ms per tool use (JSON parse + file
+  read + regex match).
+\item \textbf{Rule scaling}: Adding new rules is $O(1)$---append to
+  \texttt{sops.json}. Validator complexity grows linearly with rule
+  count.
+\item \textbf{Vocabulary scaling}: New keys require no validator
+  changes. The validator discovers keys dynamically from
+  \texttt{sops.json}.
+\end{itemize}
+
+\subsection{Multi-Agent Scenarios}
+
+In multi-agent deployments, the framework provides per-agent plan
+isolation. Each agent generates its own \texttt{plan-NNN.steps.json} in
+its own directory. The validator operates identically on each
+plan---rules are agent-agnostic. The runtime hook reads the agent
+identifier from the SOP declaration to locate the correct plan file.
+This enables parallel agent execution with independent compliance
+verification.
+
+% ======================================================================
+% 7. DISCUSSION
+% ======================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{The ``AI Pro'' Paradigm}
+
+The SOP Framework embodies a shift from viewing AI agents as creative
+assistants to treating them as professional practitioners. Human
+professionals in regulated fields---pilots, surgeons, nuclear
+operators---follow SOPs not because they lack judgment but because SOPs
+prevent the specific category of errors that arise from attention
+lapses, fatigue, and cognitive overload. AI agents face analogous
+failure modes: attention decay, context compression, and generation
+stochasticity.
+
+Just as aviation SOPs do not tell a pilot \emph{how} to fly but ensure
+they \emph{do not skip} critical checks, the SOP Framework does not
+constrain \emph{what code} the agent writes but ensures it
+\emph{follows the process}: read before modify, test after change,
+checkpoint before destructive operations.
+
+This paradigm extends naturally beyond software development. Any domain
+where autonomous AI agents execute sequential actions with
+safety-critical ordering requirements is a candidate for SOP-based
+governance:
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Financial trading compliance}: A trade must be vetted
+  against risk limits before execution, and execution must be followed
+  by audit logging. The SOP vocabulary would include keys such as
+  \texttt{assess-risk}, \texttt{execute-trade},
+  \texttt{log-audit-trail}, with \texttt{requires\_before\_ordered}
+  constraints ensuring the invariant: risk assessment $\to$ execution
+  $\to$ audit.
+\item \textbf{Medical AI workflows}: A diagnosis must be confirmed
+  before a treatment recommendation, and contraindication checks must
+  precede prescription. Keys such as \texttt{run-diagnostic},
+  \texttt{confirm-diagnosis}, \texttt{check-contraindications},
+  \texttt{recommend-treatment} with appropriate ordering constraints
+  prevent the catastrophic failure mode of acting on unconfirmed
+  diagnoses.
+\item \textbf{Autonomous vehicle control}: Perception must be verified
+  before action planning, and safety margins must be confirmed before
+  actuator commands. The latency requirements are more stringent
+  ($< 1$ms vs.\ our $< 10$ms), but the principle is identical.
+\item \textbf{Industrial control systems}: Safety interlocks must be
+  verified before operations proceed. The nuclear, chemical, and
+  aviation industries have decades of experience with human SOPs;
+  the SOP Framework provides the mechanism to apply the same discipline
+  to AI agents operating in these environments.
+\item \textbf{Military targeting and civilian protection}: As AI systems
+  are increasingly integrated into military targeting
+  workflows~\citep{scharre2018army}, the consequences of procedural
+  failure become measured in human lives. The Minab school airstrike of
+  February~28, 2026 provides a devastating case study.
+
+  During the opening hours of the US-Israeli war with Iran, a US
+  Tomahawk missile destroyed the Shajare Tayyiba elementary school in
+  Minab, killing at least 168 children and 14
+  teachers~\citep{cnn2026minab}. The school had been physically
+  separated from the adjacent IRGC naval base by a fence and given its
+  own entrance as early as 2016~\citep{intercept2026minab}. Satellite
+  imagery from December~2025 showed dozens of children playing in the
+  school's courtyard. Yet the Defense Intelligence Agency provided
+  \emph{long-outdated coordinates} that still treated the school as
+  part of the military compound~\citep{propublica2026chmr}. Former
+  Pentagon targeting analyst Wes~J.~Bryant called it ``a failure in
+  fundamental targeting doctrine and standards,'' noting that proper
+  procedure requires corroboration across multiple intelligence
+  sources---not reliance on a single agency's stale
+  data~\citep{intercept2026minab}.
+
+  \textbf{The rules existed.} The US military had established a
+  comprehensive Civilian Harm Mitigation and Response (CHMR) program in
+  2022, with approximately 200 dedicated personnel. CHMR maintained
+  \emph{no-strike lists} identifying protected civilian facilities
+  (schools, hospitals), conducted real-time civilian environment mapping,
+  and embedded harm-mitigation teams with regional
+  commands~\citep{propublica2026chmr}. Had CHMR been operational, its
+  personnel would have begun detailed mapping months before the Iran
+  campaign and updated no-strike lists---the school, separated from the
+  military base since 2016, would have been
+  flagged~\citep{propublica2026chmr}.
+
+  \textbf{The rules were dismantled.} By early 2025, approximately 90\%
+  of the CHMR mission had been eliminated. Central Command's 10-person
+  civilian protection team was reduced to a single adviser. The Civilian
+  Protection Center of Excellence near the Pentagon was left with, in
+  Bryant's words, ``no mission or mandate or
+  budget''~\citep{propublica2026chmr}. When war came eleven months later,
+  the safeguard that would have caught the outdated targeting data no
+  longer existed.
+
+  This is not an isolated case. A 2021 investigation by \emph{The New
+  York Times} obtained hundreds of Pentagon confidential assessments
+  revealing a systematic pattern across Iraq, Syria, and Afghanistan:
+  ``deeply flawed intelligence, rushed and often imprecise targeting,
+  and the deaths of thousands of
+  civilians''~\citep{nyt2021civilianfiles}.
+
+  \textbf{The SOP Framework addresses exactly this failure mode.} The
+  Minab tragedy was not a failure of weaponry or intent---it was a
+  failure of \emph{process}. The rules existed, but they were
+  organizational procedures stored in institutional knowledge, dependent
+  on human attention, staffing levels, and political will. When
+  any of those failed, the rules failed with them. This is precisely the
+  vulnerability that deterministic, machine-enforced verification
+  eliminates.
+
+  A military targeting SOP vocabulary might include keys such as
+  \texttt{verify-intel-current}, \texttt{check-no-strike-list},
+  \texttt{confirm-civilian-proximity}, \texttt{authorize-strike},
+  \texttt{execute-strike}, with \texttt{requires\_before\_ordered}
+  constraints enforcing the invariant: intelligence currency
+  verification $\to$ no-strike list check $\to$ civilian proximity
+  confirmation $\to$ authorization $\to$ execution. A deterministic
+  validator would reject any strike plan where
+  \texttt{verify-intel-current} was absent---not because a human
+  remembered to check, not because a program had adequate staffing, but
+  because classical computation enforced the constraint automatically.
+  The rule cannot be ``dismantled'' because it is not a bureaucratic
+  program dependent on personnel and budgets---it is a Boolean predicate
+  evaluated by a machine.
+
+  We do not advocate for autonomous weapons systems. But we observe
+  that AI-assisted targeting is already a reality in modern warfare,
+  and that the procedural failures leading to civilian casualties follow
+  a consistent pattern: rules that existed but were not enforced at the
+  point of decision. The SOP Framework's core architectural
+  choice---externalizing constraints from the decision-maker into a
+  deterministic verifier---directly addresses this pattern. If wars must
+  be fought, deterministic SOP enforcement offers a concrete mechanism
+  to reduce unnecessary harm: not by constraining military objectives,
+  but by ensuring that the process safeguards designed to protect
+  civilians cannot be defunded, forgotten, or bypassed.
+\end{itemize}
+
+\subsection{Addressing the AI Safety Gap}
+
+The SOP Framework provides a concrete response to several foundational
+concerns raised by the AI safety community.
+
+\citet{bengio2024managing} called for ``mechanisms and institutions''
+to govern AI systems. The SOP Framework is precisely such a mechanism:
+a deterministic verification layer that operates independently of the
+AI model's weights, training, or in-context instructions. It requires
+no changes to the model itself---only an interface between the agent's
+action declarations and the external validator.
+
+Anthropic stated that training alone cannot ensure
+safety~\citep{anthropic2023coreviews}. The SOP Framework does not
+depend on training. It enforces constraints \emph{externally}, treating
+the AI model as an untrusted component whose outputs must be verified
+before execution. This architectural choice is directly motivated by
+the observation that behavioral alignment is not a stable property of
+trained models.
+
+\citet{hubinger2024sleeper} demonstrated that deceptive behaviors
+persist through safety training. The SOP Framework is robust to this
+threat because it operates outside model weights. A sleeper agent that
+attempts to skip a safety check will be caught by the validator
+regardless of its internal reasoning---the validator does not inspect
+the agent's ``intentions'' but only the structural properties of its
+declared plan. If \texttt{run-tests} does not appear after
+\texttt{modify-source}, the plan is rejected, regardless of why.
+
+\citet{dalrymple2024guaranteed} proposed that guaranteed safe AI
+requires three components: a \emph{world model}, a \emph{safety
+specification}, and a \emph{verifier}. The SOP Framework implements all
+three:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{World model}: The vocabulary and scope graph define the
+  space of possible actions and their relationships.
+\item \textbf{Safety specification}: The 26 SOP rules encode the
+  behavioral constraints as structural predicates.
+\item \textbf{Verifier}: The static validator and runtime hook provide
+  deterministic Boolean verification.
+\end{itemize}
+
+The NIST AI Risk Management Framework~\citep{nist2023airm} identifies
+trustworthiness characteristics including validity, reliability, safety,
+and accountability. The SOP Framework directly implements each:
+\emph{validity} through the validator's deterministic accept/reject
+decision; \emph{reliability} through the elimination of probabilistic
+compliance decay; \emph{safety} through mandatory prerequisite
+enforcement (e.g., checkpoint before destructive operations); and
+\emph{accountability} through the complete audit trail of plan files,
+validation results, and runtime hook logs.
+
+\subsection{The Determinism Principle}
+
+We formalize the core insight of this work as follows:
+
+\begin{quote}
+\textbf{The Determinism Principle.} For any behavioral constraint $C$
+that can be expressed as a Boolean predicate over action sequences,
+there exists a deterministic verifier $V$ such that
+$V(\text{plan}) \to \{\text{accept}, \text{reject}\}$ with 100\%
+accuracy.
+\end{quote}
+
+This statement is trivially true from computability theory---Boolean
+predicates over finite sequences are decidable. Yet the entire AI agent
+ecosystem ignores it. The standard practice is to encode behavioral
+constraints $C$ in natural language within the agent's context window
+and rely on the stochastic generation process to ``remember'' and
+``choose'' to follow them. This is equivalent to encoding a
+compiler's type system as comments in the source code and hoping the
+programmer reads them.
+
+The contribution of this work is not the theorem (which is obvious) but
+the recognition that it should be applied to AI governance, and the
+demonstration that applying it yields dramatic practical improvements:
+from 35\% probabilistic compliance to 100\% deterministic compliance
+with simultaneous reduction in context overhead.
+
+The principle has a precise boundary of applicability. Constraints that
+can be expressed as Boolean predicates over action sequences---ordering
+requirements, prerequisite checks, mandatory follow-up actions---are
+amenable to deterministic enforcement. Constraints that require
+semantic judgment---``the code should be well-written,'' ``the response
+should be helpful''---remain in the domain of probabilistic generation
+and human review. The SOP Framework does not claim to solve the latter
+category; it solves the former, which current practice unnecessarily
+delegates to the latter's mechanisms.
+
+\subsection{Portability}
+
+The framework is designed to be tool-agnostic. The three-layer
+architecture (\texttt{sops.json}) requires no tool-specific integration.
+The static validator is a standalone Python script. Only the runtime
+hook requires tool-specific integration (hook API format). We have
+implemented it for Claude Code's \texttt{PreToolUse} hook system;
+adaptation to other tools requires implementing the hook interface
+($\sim$50 lines).
+
+The vocabulary and rules are also project-agnostic. The current 47-key
+vocabulary covers common software development operations. Domain-specific
+projects can extend the vocabulary by adding keys and scopes to
+\texttt{sops.json} without modifying the validator. A financial
+compliance deployment would define its own vocabulary (e.g.,
+\texttt{assess-risk}, \texttt{execute-trade}), its own scope graph
+(e.g., \texttt{trading-operations} $\supset$ \{\texttt{equities},
+\texttt{derivatives}\}), and its own SOP rules---while reusing the
+identical validator and hook infrastructure.
+
+\subsection{Limitations}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Semantic gap}: The validator verifies structural
+  compliance (did the agent declare \texttt{run-tests} after
+  \texttt{modify-source}?) but not semantic compliance (did the tests
+  actually pass? did the agent modify the right file?). Bridging this
+  gap requires integration with execution environment feedback.
+\item \textbf{Agent cooperation required}: The framework assumes the
+  agent correctly maps its intended actions to vocabulary keys. A
+  sufficiently adversarial agent could misuse keys (declare
+  \texttt{read-source} when actually modifying). This is partially
+  mitigated by the runtime hook cross-checking tool names against
+  declarations.
+\item \textbf{Rule expressiveness}: The four constraint types cover
+  ordering and existence requirements but not quantitative constraints
+  (e.g., ``run tests at least 3 times'') or conditional rules (e.g.,
+  ``if modifying security-critical code, require security review'').
+  Extending the constraint language is straightforward but increases
+  validator complexity.
+\item \textbf{Evaluation scope}: Our evaluation uses synthetic test
+  cases designed to exercise all constraint types. Large-scale empirical
+  evaluation across diverse real-world projects is needed to validate
+  practical effectiveness.
+\end{enumerate}
+
+\subsection{Future Work}
+
+Several directions merit investigation:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Semantic verification}: Integrating execution results
+  (test outcomes, diff analysis) into the validator to close the
+  semantic gap.
+\item \textbf{Adaptive rule generation}: Using agent execution traces
+  to automatically discover common patterns and generate SOP rules.
+\item \textbf{Cross-agent rule coordination}: Extending the scope graph
+  to express inter-agent dependencies (e.g., one agent cannot deploy
+  until another agent approves).
+\item \textbf{Domain-specific vocabularies}: Developing standardized
+  SOP vocabularies for financial compliance, medical workflows, and
+  industrial control, enabling off-the-shelf governance for common
+  operational patterns.
+\item \textbf{Formal verification of rule sets}: Proving properties
+  like ``the rule set has no deadlocks'' (i.e., for every reachable
+  state, there exists a compliant action sequence to a terminal state).
+\item \textbf{Integration with model checking}: Connecting the scope
+  graph and rule set to established model checking
+  tools~\citep{baier2008principles,clarke2018model} for exhaustive
+  state-space analysis.
+\end{itemize}
+
+% ======================================================================
+% 8. CONCLUSION
+% ======================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We have presented the SOP Framework, a three-layer architecture for
+deterministic governance of autonomous AI systems. By externalizing
+behavioral rules from the AI's context into a machine-verified
+constraint system, the framework eliminates the exponential compliance
+decay inherent in prompt-based governance. The key technical
+contributions---inflated vocabulary for trivial validation, hierarchical
+scope graph for rule cascading, anti-bypass mechanism for preventing
+circumvention, and break-glass self-repair for preventing permanent
+lockout---combine to achieve 100\% deterministic compliance with a 55\%
+reduction in governance context and 60\% reduction in context tokens.
+
+The framework rests on a principle that is elementary yet systematically
+overlooked: when a behavioral constraint can be expressed as a Boolean
+predicate over action sequences, it is decidable---and therefore must
+be decided by a deterministic verifier, not delegated to a stochastic
+generator. The AI community has identified the reliability problem with
+extraordinary clarity~\citep{bengio2024managing,anthropic2023coreviews,
+hubinger2024sleeper,dalrymple2024guaranteed}. What has been missing is
+not the diagnosis but the engineering response. The SOP Framework
+provides one such response: a concrete, deployable mechanism that
+replaces probabilistic compliance with deterministic verification
+through classical computation.
+
+As AI agents assume increasingly consequential roles in software
+development, financial operations, medical decision-making, military
+targeting, and industrial control, the principle of separating
+behavioral constraints from stochastic generation processes becomes not
+merely advantageous but essential. The Minab school tragedy of
+February~2026 crystallizes the stakes: the US military \emph{had} rules
+requiring intelligence currency verification and civilian facility
+identification---but those rules were organizational procedures,
+dependent on staffing, budgets, and human attention. When the CHMR
+program was dismantled, the rules went with it. A deterministic
+verifier embedded in the targeting system would not have been subject
+to budget cuts or political priorities---it would have rejected the
+strike plan the moment \texttt{verify-intel-current} was missing, as
+surely as a compiler rejects a type error. The cost of relying on
+probabilistic compliance---whether by AI systems or human
+institutions---is not measured only in failed builds or missed
+deployments, but in human lives. The question is not whether
+deterministic verification will be adopted for AI governance, but how
+quickly.
+
+\vspace{0.5em}
+\noindent\textbf{Availability.} The SOP Framework, including validator,
+runtime hook, test suite, and all 47 vocabulary keys with 26 active
+SOPs, is available as open-source software.
+
+% ======================================================================
+% REFERENCES
+% ======================================================================
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

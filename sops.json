@@ -1,0 +1,353 @@
+{
+  "version": "1.0",
+  "description": "Generic SOP Framework — Three-layer architecture for AI agent governance. Applicable to any software project.",
+
+  "vocabulary": {
+    "_comment_source": "--- Source code operations ---",
+    "read-source":      { "description": "Read source code file(s)" },
+    "modify-source":    { "description": "Modify existing source code" },
+    "create-source":    { "description": "Create new source code file" },
+    "delete-source":    { "description": "Delete source code file" },
+
+    "_comment_test": "--- Test operations ---",
+    "create-test":          { "description": "Create new test file" },
+    "modify-test":          { "description": "Modify existing test" },
+    "run-tests":            { "description": "Execute test suite" },
+    "verify-test-coverage": { "description": "Verify test coverage meets threshold" },
+
+    "_comment_docs": "--- Documentation operations ---",
+    "create-doc":         { "description": "Create new documentation file" },
+    "modify-doc":         { "description": "Modify existing documentation" },
+    "delete-doc":         { "description": "Delete documentation file" },
+    "sync-doc-index":     { "description": "Update documentation index/table of contents" },
+    "verify-doc-freshness": { "description": "Verify docs are up-to-date with code changes" },
+
+    "_comment_config": "--- Configuration operations ---",
+    "modify-config":     { "description": "Modify application configuration" },
+    "modify-env-config": { "description": "Modify environment variables or secrets config" },
+    "modify-ci-config":  { "description": "Modify CI/CD pipeline configuration" },
+
+    "_comment_db": "--- Database operations ---",
+    "create-migration":          { "description": "Create database migration script" },
+    "run-migration":             { "description": "Execute database migration" },
+    "backup-database":           { "description": "Create database backup" },
+    "verify-migration-reversible": { "description": "Verify migration can be rolled back" },
+
+    "_comment_deploy": "--- Deployment operations ---",
+    "build-artifact":     { "description": "Build deployable artifact" },
+    "deploy-staging":     { "description": "Deploy to staging environment" },
+    "deploy-production":  { "description": "Deploy to production environment" },
+    "run-smoke-tests":    { "description": "Run smoke tests against deployed environment" },
+    "rollback-deploy":    { "description": "Rollback deployment to previous version" },
+
+    "_comment_git": "--- Git operations ---",
+    "git-commit-checkpoint": { "description": "Checkpoint commit before making changes" },
+    "git-commit-change":     { "description": "Commit after completing a change" },
+    "git-create-branch":     { "description": "Create new git branch" },
+    "git-merge":             { "description": "Merge branch into target" },
+    "git-tag-release":       { "description": "Tag a release version" },
+    "git-review-staged":     { "description": "Review staged changes before commit" },
+
+    "_comment_security": "--- Security operations ---",
+    "security-review":      { "description": "Conduct security review of changes" },
+    "scan-vulnerabilities": { "description": "Run vulnerability scanner" },
+    "update-dependencies":  { "description": "Update project dependencies" },
+
+    "_comment_review": "--- Code review operations ---",
+    "code-review":  { "description": "Perform code review" },
+    "approve-pr":   { "description": "Approve pull request" },
+
+    "_comment_plan": "--- Planning operations ---",
+    "write-plan":              { "description": "Write action plan" },
+    "write-impact-analysis":   { "description": "Write impact analysis (which systems are affected)" },
+    "write-constraint-check":  { "description": "Write SOP constraint check" },
+    "write-execution-script":  { "description": "Generate execution script (steps.json)" },
+
+    "_comment_generic": "--- Generic fallback operations ---",
+    "read-file":    { "description": "Read any file (generic fallback)" },
+    "modify-file":  { "description": "Modify file not covered by specific SOP" },
+    "create-file":  { "description": "Create file not covered by specific SOP" },
+    "delete-file":  { "description": "Delete file not covered by specific SOP" },
+    "bash-exec":    { "description": "Execute shell command" },
+
+    "_comment_repair": "--- Break-glass repair ---",
+    "enter-break-glass":  { "description": "Enter controlled repair mode" },
+    "modify-sop-rules":   { "description": "Modify SOP rules (requires break-glass)" }
+  },
+
+  "scope_graph": {
+    "source-code": {
+      "description": "Source code file operations",
+      "members": [
+        "read-source", "modify-source", "create-source", "delete-source"
+      ]
+    },
+    "test-suite": {
+      "description": "Test-related operations",
+      "members": [
+        "create-test", "modify-test", "run-tests", "verify-test-coverage"
+      ]
+    },
+    "documentation": {
+      "description": "Documentation operations",
+      "members": [
+        "create-doc", "modify-doc", "delete-doc", "sync-doc-index", "verify-doc-freshness"
+      ]
+    },
+    "config-system": {
+      "description": "Configuration management",
+      "members": [
+        "modify-config", "modify-env-config", "modify-ci-config"
+      ]
+    },
+    "database": {
+      "description": "Database operations",
+      "members": [
+        "create-migration", "run-migration", "backup-database", "verify-migration-reversible"
+      ]
+    },
+    "deployment": {
+      "description": "Deployment pipeline",
+      "members": [
+        "build-artifact", "deploy-staging", "deploy-production",
+        "run-smoke-tests", "rollback-deploy"
+      ]
+    },
+    "security": {
+      "description": "Security-related operations",
+      "members": [
+        "security-review", "scan-vulnerabilities", "update-dependencies"
+      ]
+    },
+    "release-process": {
+      "description": "Full release process (nested: source + tests + docs + deployment)",
+      "members": ["source-code", "test-suite", "documentation", "deployment"]
+    },
+    "planning": {
+      "description": "Plan generation pipeline",
+      "members": [
+        "write-plan", "write-impact-analysis", "write-constraint-check", "write-execution-script"
+      ]
+    }
+  },
+
+  "target_scope_map": {
+    "src/**":         "source-code",
+    "lib/**":         "source-code",
+    "app/**":         "source-code",
+    "tests/**":       "test-suite",
+    "test/**":        "test-suite",
+    "spec/**":        "test-suite",
+    "docs/**":        "documentation",
+    "doc/**":         "documentation",
+    "README.md":      "documentation",
+    "config/**":      "config-system",
+    ".env":           "config-system",
+    ".env.*":         "config-system",
+    "migrations/**":  "database",
+    "db/**":          "database",
+    "deploy/**":      "deployment",
+    "Dockerfile":     "deployment",
+    "docker-compose.yml": "deployment",
+    ".github/**":     "config-system",
+    ".gitlab-ci.yml": "config-system"
+  },
+
+  "sops": {
+    "_comment_source": "--- Source code SOPs ---",
+
+    "source-modify-gate": {
+      "scope": "source-code",
+      "scope_filter": ["modify-*"],
+      "requires_before": ["read-source", "git-commit-checkpoint"],
+      "requires_after": ["run-tests"],
+      "description": "Any source modification: read first + checkpoint commit + run tests after"
+    },
+    "source-delete-gate": {
+      "scope": "delete-source",
+      "requires_before": ["git-commit-checkpoint"],
+      "requires_after": ["run-tests"],
+      "description": "Deleting source: checkpoint first + run tests after"
+    },
+    "source-create-gate": {
+      "scope": "create-source",
+      "requires_before": ["git-commit-checkpoint"],
+      "requires_after": ["run-tests"],
+      "description": "Creating source: checkpoint first + run tests after"
+    },
+
+    "_comment_test": "--- Test SOPs ---",
+
+    "test-coverage-gate": {
+      "scope": "test-suite",
+      "scope_filter": ["modify-*", "create-*"],
+      "requires_after": ["verify-test-coverage"],
+      "description": "Any test modification: verify coverage after"
+    },
+
+    "_comment_docs": "--- Documentation SOPs ---",
+
+    "doc-create": {
+      "scope": "create-doc",
+      "requires_after": ["sync-doc-index"],
+      "description": "New doc file: update index after"
+    },
+    "doc-delete": {
+      "scope": "delete-doc",
+      "requires_after": ["sync-doc-index"],
+      "description": "Delete doc file: update index after"
+    },
+
+    "_comment_config": "--- Configuration SOPs ---",
+
+    "config-modify": {
+      "scope": "modify-config",
+      "requires_before": ["read-file", "git-commit-checkpoint"],
+      "self_constraints": ["has-backup"],
+      "description": "Modify config: read first + checkpoint; step must declare has-backup"
+    },
+    "env-config-modify": {
+      "scope": "modify-env-config",
+      "requires_before": ["read-file", "git-commit-checkpoint", "security-review"],
+      "description": "Modify env config: read + checkpoint + security review (may contain secrets)"
+    },
+    "ci-config-modify": {
+      "scope": "modify-ci-config",
+      "requires_before": ["read-file", "git-commit-checkpoint"],
+      "requires_after": ["run-tests"],
+      "description": "Modify CI config: read + checkpoint + run tests after"
+    },
+
+    "_comment_db": "--- Database SOPs ---",
+
+    "migration-create-gate": {
+      "scope": "create-migration",
+      "requires_before": ["backup-database"],
+      "requires_after": ["verify-migration-reversible"],
+      "description": "New migration: backup first + verify reversibility after"
+    },
+    "migration-run-gate": {
+      "scope": "run-migration",
+      "requires_before": ["create-migration", "backup-database"],
+      "requires_after": ["run-tests"],
+      "description": "Run migration: must have migration + backup first + test after"
+    },
+
+    "_comment_deploy": "--- Deployment SOPs ---",
+
+    "deploy-production-gate": {
+      "scope": "deploy-production",
+      "requires_before": ["run-tests", "deploy-staging", "run-smoke-tests"],
+      "description": "Deploy to production: must pass tests + staging + smoke tests first"
+    },
+    "deploy-production-ordered": {
+      "scope": "deploy-production",
+      "requires_before_ordered": ["build-artifact", "deploy-staging", "run-smoke-tests"],
+      "description": "Deploy to production: strict order — build → staging → smoke → production"
+    },
+
+    "_comment_git": "--- Git SOPs ---",
+
+    "git-merge-gate": {
+      "scope": "git-merge",
+      "requires_before": ["code-review", "run-tests"],
+      "description": "Merge: must have code review + passing tests"
+    },
+    "git-release-gate": {
+      "scope": "git-tag-release",
+      "requires_before": ["run-tests", "verify-doc-freshness"],
+      "description": "Release tag: must have passing tests + fresh docs"
+    },
+    "git-commit-change-gate": {
+      "scope": "git-commit-change",
+      "requires_before": ["git-review-staged"],
+      "description": "Commit: review staged changes first"
+    },
+
+    "_comment_security": "--- Security SOPs ---",
+
+    "dependency-update-gate": {
+      "scope": "update-dependencies",
+      "requires_before": ["git-commit-checkpoint"],
+      "requires_after": ["run-tests", "scan-vulnerabilities"],
+      "description": "Update deps: checkpoint + test + scan after"
+    },
+
+    "_comment_plan_chain": "--- Planning chain SOPs ---",
+
+    "plan-impact-analysis": {
+      "scope": "write-impact-analysis",
+      "requires_before": ["write-plan"],
+      "description": "Impact analysis requires plan first"
+    },
+    "plan-constraint-check": {
+      "scope": "write-constraint-check",
+      "requires_before": ["write-impact-analysis"],
+      "description": "Constraint check requires impact analysis first"
+    },
+    "plan-execution-script": {
+      "scope": "write-execution-script",
+      "requires_before": ["write-constraint-check"],
+      "description": "Execution script requires constraint check first"
+    },
+    "plan-execution-script-ordered": {
+      "scope": "write-execution-script",
+      "requires_before_ordered": ["write-plan", "write-impact-analysis", "write-constraint-check"],
+      "description": "Execution script: strict order — plan → impact → constraints → script"
+    },
+
+    "_comment_generic": "--- Generic fallback SOPs ---",
+
+    "generic-modify": {
+      "scope": "modify-file",
+      "requires_before": ["read-file", "git-commit-checkpoint"],
+      "description": "Generic file modify: read + checkpoint first"
+    },
+    "generic-create": {
+      "scope": "create-file",
+      "requires_before": ["git-commit-checkpoint"],
+      "description": "Generic file create: checkpoint first"
+    },
+    "generic-delete": {
+      "scope": "delete-file",
+      "requires_before": ["git-commit-checkpoint"],
+      "description": "Generic file delete: checkpoint first"
+    },
+
+    "_comment_repair": "--- Break-glass repair ---",
+
+    "break-glass-entry": {
+      "scope": "enter-break-glass",
+      "requires_before": ["git-commit-checkpoint"],
+      "description": "Enter break-glass: checkpoint first"
+    },
+    "sop-modify-gate": {
+      "scope": "modify-sop-rules",
+      "requires_before": ["enter-break-glass", "git-commit-checkpoint"],
+      "description": "Modify SOP rules: must enter break-glass mode + checkpoint"
+    },
+
+    "_comment_lifecycle": "--- Lifecycle examples ---",
+
+    "deprecated-security-on-all-source": {
+      "scope": "source-code",
+      "scope_filter": ["modify-*"],
+      "requires_before": ["security-review"],
+      "status": "deprecated",
+      "replaced_by": "source-modify-gate",
+      "description": "DEPRECATED: Previously required security review for all source changes. Too strict — replaced by targeted security-gate."
+    }
+  },
+
+  "_design_notes": {
+    "architecture": "Three-layer: vocabulary (atomic operations) + scope_graph (hierarchical grouping) + sops (constraint rules)",
+    "principles": [
+      "Inflated vocabulary: one key per operation, no parameters — keeps validator logic trivial",
+      "Scope graph: explicit member lists, supports nesting — enables cascading rules",
+      "Anti-bypass: target_scope_map prevents using generic keys on scoped targets",
+      "100% coverage: generic fallback keys (modify-file, create-file, delete-file) ensure no operation escapes SOP",
+      "Lifecycle: deprecated/disabled rules are skipped at runtime but preserved for audit trail",
+      "Break-glass: controlled self-repair path prevents rule system from locking itself out"
+    ]
+  }
+}
